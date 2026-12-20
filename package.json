@@ -1,0 +1,40 @@
+{
+  "name": "student-assessment-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web-based, role-based student assessment and examination management platform (M.Sc. Computer Science department project).",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify:env": "node scripts/verify-env.mjs",
+    "validate:env": "node scripts/validate-env.mjs",
+    "security:audit": "pnpm audit --audit-level=moderate",
+    "security:secrets": "node scripts/scan-secrets.mjs",
+    "security:check": "pnpm security:secrets && pnpm security:audit",
+    "clean": "pnpm -r clean"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^4.1.12"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": []
+  }
+}

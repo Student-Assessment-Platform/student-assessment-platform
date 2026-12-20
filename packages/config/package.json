@@ -1,0 +1,14 @@
+{
+  "name": "@sap/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "tsconfig"
+  ],
+  "scripts": {
+    "build": "node -e \"console.log('@sap/config: config-only package, nothing to build')\"",
+    "typecheck": "node -e \"console.log('@sap/config: config-only package, nothing to typecheck')\"",
+    "clean": "node -e \"console.log('@sap/config: nothing to clean')\""
+  }
+}

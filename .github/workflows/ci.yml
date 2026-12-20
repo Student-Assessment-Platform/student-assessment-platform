@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+# Least-privilege default token permissions
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Format, Lint, Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies (frozen lockfile, lifecycle scripts disabled)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Check formatting (Prettier)
+        run: pnpm format:check
+
+      - name: Lint (ESLint)
+        run: pnpm lint
+
+      - name: Typecheck (TypeScript)
+        run: pnpm typecheck
+
+      - name: Run unit tests (Vitest)
+        run: pnpm test
+
+      - name: Build workspaces
+        run: pnpm build
+
+  security-checks:
+    name: Secret Scan, Env Schema & Dependency Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies (frozen lockfile, lifecycle scripts disabled)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Scan repository files for accidental secrets
+        run: pnpm security:secrets
+
+      - name: Validate .env.example schema
+        run: pnpm validate:env -- --example
+
+      - name: Audit dependencies (moderate+)
+        run: pnpm security:audit
+
+  validate-compose:
+    name: Validate Docker Compose Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Validate docker-compose.yml syntax
+        run: docker compose --env-file .env.example -f infrastructure/docker-compose.yml config --quiet
+# NOTE: No secrets are printed or required in CI. Integration tests requiring
+# live PostgreSQL and Keycloak services remain pending Phase 2+ service setup.

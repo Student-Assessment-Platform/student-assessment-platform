@@ -1,0 +1,56 @@
+# =============================================================================
+# CODEOWNERS TEMPLATE (Do NOT rename to `.github/CODEOWNERS` until filled in)
+# =============================================================================
+# Replace placeholder comments with real verified GitHub team handles
+# (e.g., @Student-Assessment-Platform/team-a) after the repository admin
+# creates GitHub teams and confirms all 28 student usernames.
+#
+# Never invent GitHub usernames in this file.
+# =============================================================================
+
+# Repository governance, CI & security foundation
+# *                                      @Student-Assessment-Platform/<maintainers-team>
+# /.github/                              @Student-Assessment-Platform/<maintainers-team>
+# /SECURITY.md                           @Student-Assessment-Platform/<maintainers-team>
+# /infrastructure/                       @Student-Assessment-Platform/<maintainers-team>
+# /apps/api/prisma/                      @Student-Assessment-Platform/<maintainers-team>
+
+# Team A — Dashboard & Navigation Management
+# /apps/web/src/features/dashboard/      @Student-Assessment-Platform/<team-a>
+# /apps/api/src/modules/dashboard/       @Student-Assessment-Platform/<team-a>
+
+# Team B — Authentication & Authorization Management
+# /apps/web/src/features/authentication/ @Student-Assessment-Platform/<team-b>
+# /apps/api/src/modules/authentication/  @Student-Assessment-Platform/<team-b>
+
+# Team C — User & Profile Management
+# /apps/web/src/features/users/          @Student-Assessment-Platform/<team-c>
+# /apps/api/src/modules/users/           @Student-Assessment-Platform/<team-c>
+
+# Team D — Question Bank Management
+# /apps/web/src/features/question-bank/  @Student-Assessment-Platform/<team-d>
+# /apps/api/src/modules/question-bank/   @Student-Assessment-Platform/<team-d>
+
+# Team E — Assessment Creation & Configuration
+# /apps/web/src/features/assessments/    @Student-Assessment-Platform/<team-e>
+# /apps/api/src/modules/assessments/     @Student-Assessment-Platform/<team-e>
+
+# Team F — Assessment Scheduling & Assignment
+# /apps/web/src/features/scheduling/     @Student-Assessment-Platform/<team-f>
+# /apps/api/src/modules/scheduling/      @Student-Assessment-Platform/<team-f>
+
+# Team G — Student Examination Management
+# /apps/web/src/features/examination/    @Student-Assessment-Platform/<team-g>
+# /apps/api/src/modules/examination/     @Student-Assessment-Platform/<team-g>
+
+# Team H — Evaluation & Grading Management
+# /apps/web/src/features/evaluation/     @Student-Assessment-Platform/<team-h>
+# /apps/api/src/modules/evaluation/      @Student-Assessment-Platform/<team-h>
+
+# Team I — Results & Performance Analytics
+# /apps/web/src/features/results/        @Student-Assessment-Platform/<team-i>
+# /apps/api/src/modules/results/         @Student-Assessment-Platform/<team-i>
+
+# Team J — Notification & Announcement Management
+# /apps/web/src/features/notifications/  @Student-Assessment-Platform/<team-j>
+# /apps/api/src/modules/notifications/   @Student-Assessment-Platform/<team-j>

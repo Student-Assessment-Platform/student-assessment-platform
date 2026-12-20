@@ -1,0 +1,59 @@
+# Local development infrastructure for Student Assessment Platform.
+# Usage (from repository root):
+#   docker compose --env-file .env -f infrastructure/docker-compose.yml up -d
+#
+# SECURITY NOTES:
+# - Ports are bound strictly to 127.0.0.1 (loopback) so services are NOT exposed
+#   to the local network / public Wi-Fi by default.
+# - `start-dev` for Keycloak is for LOCAL DEVELOPMENT ONLY — never use in production.
+# - Never commit real passwords or secrets. Copy `.env.example` to `.env` first.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sap-postgres
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - sap_postgres_data:/var/lib/postgresql/data
+    networks:
+      - sap_internal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    container_name: sap-keycloak
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?Set KEYCLOAK_ADMIN in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HTTP_PORT: 8080
+      KC_HEALTH_ENABLED: 'true'
+    ports:
+      - '127.0.0.1:${KEYCLOAK_PORT:-8080}:8080'
+    volumes:
+      - sap_keycloak_data:/opt/keycloak/data
+    networks:
+      - sap_internal
+
+networks:
+  sap_internal:
+    driver: bridge
+
+volumes:
+  sap_postgres_data:
+  sap_keycloak_data:
