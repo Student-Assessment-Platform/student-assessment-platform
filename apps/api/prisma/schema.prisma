@@ -1,0 +1,81 @@
+// Prisma schema — Student Assessment Platform (Team H: Evaluation & Grading)
+//
+// OWNERSHIP BOUNDARY:
+// This schema defines ONLY Team H-owned entities (`Evaluation`, `QuestionEvaluation`).
+// Upstream entity IDs (attemptId, assessmentId, studentId, evaluatorId, questionId,
+// studentAnswerId) are stored as scalar reference fields pending integration with
+// Teams B, C, D, E, and G via reviewed cross-team Schema Change Requests.
+// Do NOT duplicate UserProfile, RoleMapping, Question, AnswerOption, Assessment,
+// AssessmentQuestion, ExaminationAttempt, StudentAnswer, or ResultPublication here.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EvaluationStatus {
+  PENDING
+  IN_PROGRESS
+  READY_TO_FINALIZE
+  FINALIZED
+}
+
+enum QuestionEvaluationSource {
+  AUTO
+  MANUAL
+  HYBRID
+}
+
+model Evaluation {
+  id              String               @id @default(cuid())
+  attemptId       String               @unique @map("attempt_id")
+  assessmentId    String               @map("assessment_id")
+  studentId       String               @map("student_id")
+  evaluatorId     String?              @map("evaluator_id")
+  status          EvaluationStatus     @default(PENDING)
+  autoScore       Decimal              @default(0) @map("auto_score") @db.Decimal(8, 2)
+  manualScore     Decimal              @default(0) @map("manual_score") @db.Decimal(8, 2)
+  totalScore      Decimal              @default(0) @map("total_score") @db.Decimal(8, 2)
+  maxTotalMarks   Decimal              @map("max_total_marks") @db.Decimal(8, 2)
+  passingMarks    Decimal              @map("passing_marks") @db.Decimal(8, 2)
+  passed          Boolean?
+  overallFeedback String?              @map("overall_feedback") @db.Text
+  finalizedAt     DateTime?            @map("finalized_at")
+  finalizedBy     String?              @map("finalized_by")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+  questionScores  QuestionEvaluation[]
+
+  @@index([assessmentId, status])
+  @@index([studentId, status])
+  @@index([evaluatorId, status])
+  @@map("evaluations")
+}
+
+model QuestionEvaluation {
+  id                   String                   @id @default(cuid())
+  evaluationId         String                   @map("evaluation_id")
+  evaluation           Evaluation               @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  questionId           String                   @map("question_id")
+  studentAnswerId      String?                  @map("student_answer_id")
+  maxMarks             Decimal                  @map("max_marks") @db.Decimal(8, 2)
+  awardedMarks         Decimal?                 @map("awarded_marks") @db.Decimal(8, 2)
+  isCorrect            Boolean?                 @map("is_correct")
+  requiresManualReview Boolean                  @default(false) @map("requires_manual_review")
+  source               QuestionEvaluationSource
+  remarks              String?                  @db.Text
+  gradedBy             String?                  @map("graded_by")
+  gradedAt             DateTime?                @map("graded_at")
+  createdAt            DateTime                 @default(now()) @map("created_at")
+  updatedAt            DateTime                 @updatedAt @map("updated_at")
+
+  @@unique([evaluationId, questionId])
+  @@index([evaluationId])
+  @@index([questionId])
+  @@map("question_evaluations")
+}
+

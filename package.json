@@ -35,6 +35,10 @@
     "vitest": "^4.1.12"
   },
   "pnpm": {
-    "onlyBuiltDependencies": []
+    "onlyBuiltDependencies": [],
+    "overrides": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.6"
+    }
   }
 }

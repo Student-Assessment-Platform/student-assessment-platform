@@ -1,5 +1,3 @@
-/**
- * Backend workspace foundation placeholder.
- * NestJS application bootstrap will be introduced during Phase 2.
- */
-export {};
+export { AppModule } from './app.module.js';
+export { HealthController } from './health.controller.js';
+export * from './modules/evaluation/index.js';
