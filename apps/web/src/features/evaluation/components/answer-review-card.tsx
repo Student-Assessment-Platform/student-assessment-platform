@@ -10,12 +10,14 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 export function AnswerReviewCard({
   question,
+  isActive = false,
   isFinalized,
   isSaving,
   errorMessage,
   onSaveGrade,
 }: {
   question: QuestionReviewItem;
+  isActive?: boolean;
   isFinalized: boolean;
   isSaving: boolean;
   errorMessage: string | null;
@@ -32,7 +34,10 @@ export function AnswerReviewCard({
   return (
     <article
       id={`question-${question.questionId}`}
-      className="flex scroll-mt-6 flex-col gap-4 rounded-3xl border border-border-soft/70 bg-surface-card p-6 shadow-soft-card"
+      tabIndex={-1}
+      className={`flex scroll-mt-6 flex-col gap-4 rounded-3xl border bg-surface-card p-6 shadow-soft-card transition-all focus:outline-none ${
+        isActive ? 'border-sky-brand ring-2 ring-sky-tint' : 'border-border-soft/70'
+      }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">

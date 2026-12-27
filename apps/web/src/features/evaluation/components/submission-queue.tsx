@@ -29,6 +29,7 @@ const STATUS_TABS: Array<{ value: EvaluationStatus | ''; label: string }> = [
 
 export function SubmissionQueue({
   items,
+  totalCount,
   assessments,
   filters,
   isLoading,
@@ -41,6 +42,7 @@ export function SubmissionQueue({
   onDismissToast,
 }: {
   items: SubmissionQueueItemDto[] | undefined;
+  totalCount?: number;
   assessments: EvaluationDashboardSummaryDto['assessments'];
   filters: SubmissionQueueFilters;
   isLoading: boolean;
@@ -52,8 +54,13 @@ export function SubmissionQueue({
   onRetry?: () => void;
   onDismissToast?: () => void;
 }) {
+  const hasActiveFilters = Boolean(
+    filters.status || filters.assessmentId || (filters.search && filters.search.trim().length > 0),
+  );
+
   return (
     <section
+      id="submission-queue"
       aria-labelledby="queue-heading"
       className="flex flex-col overflow-hidden rounded-3xl border border-border-soft/70 bg-surface-card shadow-soft-card"
     >
@@ -65,7 +72,9 @@ export function SubmissionQueue({
               Submission Queue
             </h2>
             <p className="text-xs text-ink-muted sm:text-sm">
-              Review student submissions and manage evaluation progress.
+              {typeof totalCount === 'number' && items
+                ? `Showing ${items.length} of ${totalCount} submissions.`
+                : 'Review student submissions and manage evaluation progress.'}
             </p>
           </div>
 
@@ -77,6 +86,7 @@ export function SubmissionQueue({
               />
               <input
                 type="search"
+                aria-label="Search submissions"
                 value={filters.search ?? ''}
                 onChange={(event) => onFiltersChange({ ...filters, search: event.target.value })}
                 placeholder="Search student, ID, or attempt..."
@@ -108,30 +118,42 @@ export function SubmissionQueue({
           </div>
         </div>
 
-        <div
-          className="inline-flex w-fit flex-wrap gap-0.5 rounded-full border border-border-soft bg-surface-subtle p-1"
-          role="tablist"
-          aria-label="Submission status filter"
-        >
-          {STATUS_TABS.map((tab) => {
-            const active = (filters.status ?? '') === tab.value;
-            return (
-              <button
-                key={tab.label}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onFiltersChange({ ...filters, status: tab.value })}
-                className={`rounded-full px-4 py-1.5 text-xs transition-colors ${
-                  active
-                    ? 'bg-sky-brand-dark font-bold text-white'
-                    : 'font-semibold text-ink-muted hover:text-ink-navy'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            className="inline-flex w-fit flex-wrap gap-0.5 rounded-full border border-border-soft bg-surface-subtle p-1"
+            role="tablist"
+            aria-label="Submission status filter"
+          >
+            {STATUS_TABS.map((tab) => {
+              const active = (filters.status ?? '') === tab.value;
+              return (
+                <button
+                  key={tab.label}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onFiltersChange({ ...filters, status: tab.value })}
+                  className={`rounded-full px-4 py-1.5 text-xs transition-colors ${
+                    active
+                      ? 'bg-sky-brand-dark font-bold text-white'
+                      : 'font-semibold text-ink-muted hover:text-ink-navy'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => onFiltersChange({ status: '', assessmentId: undefined, search: '' })}
+              className="rounded-full border border-border-soft bg-surface-subtle px-3 py-1 text-xs font-semibold text-ink-muted transition-colors hover:border-sky-brand hover:text-ink-navy"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
 
@@ -200,6 +222,15 @@ export function SubmissionQueue({
           <p className="max-w-sm text-xs text-ink-muted">
             Try clearing your search query or switching to a different status tab.
           </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => onFiltersChange({ status: '', assessmentId: undefined, search: '' })}
+              className="mt-1 rounded-full border border-border-soft bg-surface-subtle px-4 py-2 text-xs font-bold text-ink-navy hover:border-sky-brand"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       )}
 

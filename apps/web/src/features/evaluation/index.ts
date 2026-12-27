@@ -13,7 +13,17 @@ export {
   evaluationClient,
   EvaluationApiError,
   isEvaluationMockMode,
+  resetEvaluationMockSession,
 } from './api/evaluation-client';
+export {
+  applyAutoEvaluation,
+  applyManualGrade,
+  applyOverallFeedback,
+  buildFinalizedEvaluation,
+  computeDashboardSummary,
+  filterSubmissionQueue,
+  recomputeEvaluation,
+} from './api/mock-logic';
 export {
   createManualGradeSchema,
   formatMarks,

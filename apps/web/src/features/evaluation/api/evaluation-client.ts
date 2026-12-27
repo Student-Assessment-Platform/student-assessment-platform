@@ -2,7 +2,6 @@ import type {
   EvaluationApiErrorDto,
   EvaluationDashboardSummaryDto,
   EvaluationReviewDto,
-  EvaluationStatus,
   FinalizedEvaluationDto,
   ManualGradePayload,
   OverallFeedbackPayload,
@@ -10,11 +9,27 @@ import type {
   SubmissionQueueItemDto,
 } from '../types';
 import { createInitialMockEvaluations } from './mock-data';
+import {
+  applyAutoEvaluation,
+  applyManualGrade,
+  applyOverallFeedback,
+  buildFinalizedEvaluation,
+  computeDashboardSummary,
+  filterSubmissionQueue,
+  recomputeEvaluation,
+} from './mock-logic';
 
 const API_BASE_URL =
   typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_BASE_URL
     ? process.env.NEXT_PUBLIC_API_BASE_URL
     : 'http://localhost:4000/api/v1';
+
+/**
+ * Stores ONLY non-sensitive mock evaluation records for the current browser tab
+ * session so saved marks, feedback, and finalized locks survive route navigation
+ * and page refresh while in mock mode. NEVER stores auth tokens or secrets.
+ */
+const MOCK_SESSION_STORAGE_KEY = 'sap_team_h_mock_evaluations_v1';
 
 /**
  * Uses the mock preview adapter when explicitly enabled OR in local standalone dev
@@ -36,59 +51,66 @@ export class EvaluationApiError extends Error {
   }
 }
 
-function roundScore(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+function readPersistedMockEvaluations(): EvaluationReviewDto[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(MOCK_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    return parsed as EvaluationReviewDto[];
+  } catch {
+    return null;
+  }
 }
 
-function recomputeMockEvaluation(record: EvaluationReviewDto): EvaluationReviewDto {
-  let autoScore = 0;
-  let manualScore = 0;
-  let pendingManualCount = 0;
-
-  for (const q of record.questions) {
-    if (q.awardedMarks === null) {
-      pendingManualCount += 1;
-      continue;
-    }
-    if (q.source === 'AUTO') {
-      autoScore += q.awardedMarks;
-    } else {
-      manualScore += q.awardedMarks;
-    }
+function writePersistedMockEvaluations(data: EvaluationReviewDto[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(MOCK_SESSION_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota/privacy errors and continue in memory.
   }
+}
 
-  const roundedAuto = roundScore(autoScore);
-  const roundedManual = roundScore(manualScore);
-  const totalScore = roundScore(Math.min(roundedAuto + roundedManual, record.maxTotalMarks));
-
-  let status: EvaluationStatus = record.status;
-  if (record.status !== 'FINALIZED') {
-    if (pendingManualCount === 0) {
-      status = 'READY_TO_FINALIZE';
-    } else if (roundedAuto === 0 && roundedManual === 0) {
-      status = 'PENDING';
-    } else {
-      status = 'IN_PROGRESS';
-    }
+function clearPersistedMockEvaluations(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(MOCK_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors.
   }
+}
 
-  return {
-    ...record,
-    autoScore: roundedAuto,
-    manualScore: roundedManual,
-    totalScore,
-    pendingManualCount,
-    status,
+function hasAtMostTwoDecimals(value: number): boolean {
+  return Math.abs(value - Math.round((value + Number.EPSILON) * 100) / 100) < 1e-9;
+}
+
+export function createMockEvaluationClient(options?: {
+  persistSession?: boolean;
+  latencyMs?: number;
+}) {
+  const persistSession = options?.persistSession ?? false;
+  const latencyMs = options?.latencyMs ?? 0;
+
+  let evaluations: EvaluationReviewDto[] =
+    (persistSession ? readPersistedMockEvaluations() : null) ?? createInitialMockEvaluations();
+
+  const wait = () =>
+    latencyMs > 0
+      ? new Promise<void>((resolve) => setTimeout(resolve, latencyMs))
+      : Promise.resolve();
+
+  const syncFromSession = () => {
+    if (!persistSession) return;
+    const stored = readPersistedMockEvaluations();
+    if (stored) evaluations = stored;
   };
-}
 
-/**
- * In-memory mock client mirroring exact Team H backend rules for preview/testing.
- * Note: Authoritative scoring, RBAC, and finalization always execute server-side
- * in production (`apps/api/src/modules/evaluation`).
- */
-export function createMockEvaluationClient() {
-  let evaluations: EvaluationReviewDto[] = createInitialMockEvaluations();
+  const commit = (next: EvaluationReviewDto[]) => {
+    evaluations = next;
+    if (persistSession) writePersistedMockEvaluations(evaluations);
+  };
 
   const findOrThrow = (id: string): EvaluationReviewDto => {
     const found = evaluations.find((e) => e.id === id);
@@ -97,97 +119,32 @@ export function createMockEvaluationClient() {
   };
 
   return {
+    resetMockSession(): void {
+      evaluations = createInitialMockEvaluations();
+      if (persistSession) clearPersistedMockEvaluations();
+    },
+
     async getDashboard(): Promise<EvaluationDashboardSummaryDto> {
-      let pendingCount = 0;
-      let inProgressCount = 0;
-      let readyToFinalizeCount = 0;
-      let finalizedCount = 0;
-      let finalizedPctSum = 0;
-      let finalizedPctCount = 0;
-
-      const byAssessment = new Map<string, EvaluationDashboardSummaryDto['assessments'][number]>();
-
-      for (const e of evaluations) {
-        const bucket = byAssessment.get(e.assessmentId) ?? {
-          assessmentId: e.assessmentId,
-          assessmentTitle: e.assessmentTitle,
-          totalSubmissions: 0,
-          pendingCount: 0,
-          inProgressCount: 0,
-          readyToFinalizeCount: 0,
-          finalizedCount: 0,
-        };
-        bucket.totalSubmissions += 1;
-
-        if (e.status === 'PENDING') {
-          pendingCount += 1;
-          bucket.pendingCount += 1;
-        } else if (e.status === 'IN_PROGRESS') {
-          inProgressCount += 1;
-          bucket.inProgressCount += 1;
-        } else if (e.status === 'READY_TO_FINALIZE') {
-          readyToFinalizeCount += 1;
-          bucket.readyToFinalizeCount += 1;
-        } else {
-          finalizedCount += 1;
-          bucket.finalizedCount += 1;
-          if (e.maxTotalMarks > 0) {
-            finalizedPctSum += (e.totalScore / e.maxTotalMarks) * 100;
-            finalizedPctCount += 1;
-          }
-        }
-        byAssessment.set(e.assessmentId, bucket);
-      }
-
-      return {
-        totalSubmissions: evaluations.length,
-        pendingCount,
-        inProgressCount,
-        readyToFinalizeCount,
-        finalizedCount,
-        averageFinalizedPercentage:
-          finalizedPctCount > 0 ? roundScore(finalizedPctSum / finalizedPctCount) : null,
-        assessments: Array.from(byAssessment.values()),
-      };
+      await wait();
+      syncFromSession();
+      return computeDashboardSummary(evaluations);
     },
 
     async listSubmissions(filters: SubmissionQueueFilters = {}): Promise<SubmissionQueueItemDto[]> {
-      const searchLower = filters.search?.trim().toLowerCase() ?? '';
-      return evaluations
-        .filter((e) => {
-          if (filters.status && e.status !== filters.status) return false;
-          if (filters.assessmentId && e.assessmentId !== filters.assessmentId) return false;
-          if (searchLower.length > 0) {
-            const haystack =
-              `${e.studentDisplayName} ${e.studentIdentifier} ${e.assessmentTitle} ${e.attemptId}`.toLowerCase();
-            if (!haystack.includes(searchLower)) return false;
-          }
-          return true;
-        })
-        .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
-        .map((e) => ({
-          evaluationId: e.id,
-          attemptId: e.attemptId,
-          assessmentId: e.assessmentId,
-          assessmentTitle: e.assessmentTitle,
-          studentId: e.studentId,
-          studentDisplayName: e.studentDisplayName,
-          studentIdentifier: e.studentIdentifier,
-          submittedAt: e.submittedAt,
-          status: e.status,
-          totalScore: e.status === 'PENDING' ? null : e.totalScore,
-          maxTotalMarks: e.maxTotalMarks,
-          pendingManualCount: e.pendingManualCount,
-          totalQuestions: e.questions.length,
-          updatedAt: e.updatedAt,
-        }));
+      await wait();
+      syncFromSession();
+      return filterSubmissionQueue(evaluations, filters);
     },
 
     async getEvaluation(id: string): Promise<EvaluationReviewDto> {
+      await wait();
+      syncFromSession();
       return structuredClone(findOrThrow(id));
     },
 
     async autoEvaluateAttempt(attemptId: string): Promise<EvaluationReviewDto> {
+      await wait();
+      syncFromSession();
       const idx = evaluations.findIndex((e) => e.attemptId === attemptId);
       if (idx === -1) throw new EvaluationApiError('Attempt not found.', 404);
       const current = evaluations[idx]!;
@@ -195,36 +152,8 @@ export function createMockEvaluationClient() {
         throw new EvaluationApiError('Finalized evaluations cannot be re-evaluated.', 409);
       }
 
-      const now = new Date().toISOString();
-      const updatedQuestions = current.questions.map((q) => {
-        if (q.questionType === 'SHORT_ANSWER' || q.questionType === 'LONG_ANSWER') {
-          if (q.awardedMarks !== null) return q;
-          return { ...q, requiresManualReview: true, source: 'MANUAL' as const };
-        }
-        const correctIds = new Set(q.options.filter((o) => o.isCorrect).map((o) => o.id));
-        const selectedIds = new Set(q.studentSelectedOptionIds);
-        const isCorrect =
-          selectedIds.size > 0 &&
-          selectedIds.size === correctIds.size &&
-          Array.from(selectedIds).every((id) => correctIds.has(id));
-        return {
-          ...q,
-          awardedMarks: isCorrect ? q.maxMarks : 0,
-          isCorrect,
-          requiresManualReview: false,
-          source: 'AUTO' as const,
-          gradedBy: 'teacher-1',
-          gradedAt: now,
-        };
-      });
-
-      const next = recomputeMockEvaluation({
-        ...current,
-        evaluatorId: 'teacher-1',
-        updatedAt: now,
-        questions: updatedQuestions,
-      });
-      evaluations = evaluations.map((e, i) => (i === idx ? next : e));
+      const next = applyAutoEvaluation(current, 'FAC-CS-014', new Date().toISOString());
+      commit(evaluations.map((e, i) => (i === idx ? next : e)));
       return structuredClone(next);
     },
 
@@ -233,6 +162,8 @@ export function createMockEvaluationClient() {
       questionId: string,
       payload: ManualGradePayload,
     ): Promise<EvaluationReviewDto> {
+      await wait();
+      syncFromSession();
       const idx = evaluations.findIndex((e) => e.id === evaluationId);
       if (idx === -1) throw new EvaluationApiError('Evaluation not found.', 404);
       const current = evaluations[idx]!;
@@ -242,40 +173,27 @@ export function createMockEvaluationClient() {
 
       const target = current.questions.find((q) => q.questionId === questionId);
       if (!target) throw new EvaluationApiError('Question not found.', 404);
-      if (!Number.isFinite(payload.awardedMarks) || payload.awardedMarks < 0) {
+      if (!Number.isFinite(payload.awardedMarks)) {
+        throw new EvaluationApiError('Awarded marks must be a finite number.', 400);
+      }
+      if (payload.awardedMarks < 0) {
         throw new EvaluationApiError('Awarded marks cannot be negative.', 400);
       }
       if (payload.awardedMarks > target.maxMarks) {
         throw new EvaluationApiError(`Awarded marks cannot exceed ${target.maxMarks}.`, 400);
       }
+      if (!hasAtMostTwoDecimals(payload.awardedMarks)) {
+        throw new EvaluationApiError('Awarded marks may have at most 2 decimal places.', 400);
+      }
 
-      const now = new Date().toISOString();
-      const isObjective =
-        target.questionType === 'SINGLE_CHOICE' ||
-        target.questionType === 'MULTI_SELECT' ||
-        target.questionType === 'TRUE_FALSE';
-
-      const updatedQuestions = current.questions.map((q) =>
-        q.questionId === questionId
-          ? {
-              ...q,
-              awardedMarks: roundScore(payload.awardedMarks),
-              remarks: payload.remarks,
-              source: isObjective ? ('HYBRID' as const) : ('MANUAL' as const),
-              requiresManualReview: false,
-              gradedBy: 'teacher-1',
-              gradedAt: now,
-            }
-          : q,
+      const next = applyManualGrade(
+        current,
+        questionId,
+        payload,
+        'FAC-CS-014',
+        new Date().toISOString(),
       );
-
-      const next = recomputeMockEvaluation({
-        ...current,
-        evaluatorId: 'teacher-1',
-        updatedAt: now,
-        questions: updatedQuestions,
-      });
-      evaluations = evaluations.map((e, i) => (i === idx ? next : e));
+      commit(evaluations.map((e, i) => (i === idx ? next : e)));
       return structuredClone(next);
     },
 
@@ -283,6 +201,8 @@ export function createMockEvaluationClient() {
       evaluationId: string,
       payload: OverallFeedbackPayload,
     ): Promise<EvaluationReviewDto> {
+      await wait();
+      syncFromSession();
       const idx = evaluations.findIndex((e) => e.id === evaluationId);
       if (idx === -1) throw new EvaluationApiError('Evaluation not found.', 404);
       const current = evaluations[idx]!;
@@ -290,12 +210,8 @@ export function createMockEvaluationClient() {
         throw new EvaluationApiError('Finalized evaluations cannot be modified.', 409);
       }
 
-      const next: EvaluationReviewDto = {
-        ...current,
-        overallFeedback: payload.overallFeedback,
-        updatedAt: new Date().toISOString(),
-      };
-      evaluations = evaluations.map((e, i) => (i === idx ? next : e));
+      const next = applyOverallFeedback(current, payload, new Date().toISOString());
+      commit(evaluations.map((e, i) => (i === idx ? next : e)));
       return structuredClone(next);
     },
 
@@ -303,6 +219,8 @@ export function createMockEvaluationClient() {
       evaluationId: string,
       overallFeedback?: string | null,
     ): Promise<FinalizedEvaluationDto> {
+      await wait();
+      syncFromSession();
       const idx = evaluations.findIndex((e) => e.id === evaluationId);
       if (idx === -1) throw new EvaluationApiError('Evaluation not found.', 404);
       const current = evaluations[idx]!;
@@ -310,7 +228,7 @@ export function createMockEvaluationClient() {
         throw new EvaluationApiError('Evaluation is already finalized.', 409);
       }
 
-      const recomputed = recomputeMockEvaluation(current);
+      const recomputed = recomputeEvaluation(current);
       if (recomputed.pendingManualCount > 0) {
         throw new EvaluationApiError(
           `Cannot finalize: ${recomputed.pendingManualCount} question(s) still require grading.`,
@@ -318,51 +236,23 @@ export function createMockEvaluationClient() {
         );
       }
 
-      const now = new Date().toISOString();
-      const passed = recomputed.totalScore >= recomputed.passingMarks;
-      const finalizedFeedback =
-        overallFeedback === undefined ? recomputed.overallFeedback : overallFeedback;
-
-      const finalized: EvaluationReviewDto = {
-        ...recomputed,
-        status: 'FINALIZED',
-        passed,
-        overallFeedback: finalizedFeedback,
-        finalizedAt: now,
-        finalizedBy: 'teacher-1',
-        updatedAt: now,
-      };
-      evaluations = evaluations.map((e, i) => (i === idx ? finalized : e));
-
-      return {
-        evaluationId: finalized.id,
-        attemptId: finalized.attemptId,
-        assessmentId: finalized.assessmentId,
-        studentId: finalized.studentId,
-        status: 'FINALIZED',
-        autoScore: finalized.autoScore,
-        manualScore: finalized.manualScore,
-        totalScore: finalized.totalScore,
-        maxTotalMarks: finalized.maxTotalMarks,
-        passingMarks: finalized.passingMarks,
-        passed,
-        overallFeedback: finalized.overallFeedback,
-        finalizedAt: now,
-        finalizedBy: 'teacher-1',
-        questionScores: finalized.questions.map((q) => ({
-          questionId: q.questionId,
-          maxMarks: q.maxMarks,
-          awardedMarks: q.awardedMarks ?? 0,
-          isCorrect: q.isCorrect,
-          source: q.source,
-          remarks: q.remarks,
-        })),
-      };
+      const { updated, dto } = buildFinalizedEvaluation(
+        current,
+        'FAC-CS-014',
+        new Date().toISOString(),
+        overallFeedback,
+      );
+      commit(evaluations.map((e, i) => (i === idx ? updated : e)));
+      return dto;
     },
   };
 }
 
-const mockClientSingleton = createMockEvaluationClient();
+const mockClientSingleton = createMockEvaluationClient({ persistSession: true, latencyMs: 60 });
+
+export function resetEvaluationMockSession(): void {
+  mockClientSingleton.resetMockSession();
+}
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   // Uses HttpOnly cookie session pattern (no tokens in localStorage/sessionStorage).

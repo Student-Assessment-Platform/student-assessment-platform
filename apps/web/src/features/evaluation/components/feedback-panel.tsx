@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { AlertTriangle, Lock } from 'lucide-react';
+import { AlertTriangle, Check, Lock } from 'lucide-react';
 import { formatMarks, overallFeedbackSchema, type OverallFeedbackFormValues } from '../schemas';
 import type { EvaluationReviewDto, OverallFeedbackPayload } from '../types';
 
@@ -25,6 +25,7 @@ export function FeedbackAndFinalizePanel({
   onFinalize: (overallFeedback: string | null) => Promise<void>;
 }) {
   const [confirmingFinalize, setConfirmingFinalize] = useState(false);
+  const [justSavedFeedback, setJustSavedFeedback] = useState(false);
   const isFinalized = evaluation.status === 'FINALIZED';
   const canFinalize = !isFinalized && evaluation.pendingManualCount === 0;
   const projectedPass = evaluation.totalScore >= evaluation.passingMarks;
@@ -34,9 +35,10 @@ export function FeedbackAndFinalizePanel({
     handleSubmit,
     getValues,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<OverallFeedbackFormValues>({
     resolver: zodResolver(overallFeedbackSchema),
+    mode: 'onChange',
     defaultValues: {
       overallFeedback: evaluation.overallFeedback ?? '',
     },
@@ -46,9 +48,14 @@ export function FeedbackAndFinalizePanel({
     reset({ overallFeedback: evaluation.overallFeedback ?? '' });
   }, [evaluation.overallFeedback, reset]);
 
+  useEffect(() => {
+    if (isDirty) setJustSavedFeedback(false);
+  }, [isDirty]);
+
   const submitFeedback = handleSubmit(async (values) => {
     const trimmed = values.overallFeedback.trim();
     await onSaveFeedback({ overallFeedback: trimmed.length > 0 ? trimmed : null });
+    setJustSavedFeedback(true);
   });
 
   const handleConfirmFinalize = async () => {
@@ -150,9 +157,18 @@ export function FeedbackAndFinalizePanel({
           <button
             type="submit"
             disabled={isSavingFeedback}
-            className="w-full rounded-full border border-border-soft bg-surface-subtle py-2.5 text-xs font-bold text-ink-navy transition-colors hover:border-sky-brand disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-border-soft bg-surface-subtle py-2.5 text-xs font-bold text-ink-navy transition-colors hover:border-sky-brand disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSavingFeedback ? 'Saving Feedback...' : 'Save Feedback'}
+            {isSavingFeedback ? (
+              <span>Saving Feedback...</span>
+            ) : justSavedFeedback && !isDirty ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Feedback Saved</span>
+              </>
+            ) : (
+              <span>Save Feedback</span>
+            )}
           </button>
         )}
       </form>

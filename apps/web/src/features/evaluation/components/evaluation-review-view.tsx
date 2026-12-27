@@ -11,6 +11,7 @@ import {
   useFinalizeEvaluationMutation,
   useGradeQuestionMutation,
   useSaveFeedbackMutation,
+  useSubmissionQueue,
 } from '../hooks/use-evaluation-queries';
 import { formatMarks } from '../schemas';
 import type { ManualGradePayload, OverallFeedbackPayload } from '../types';
@@ -20,6 +21,7 @@ import { FeedbackAndFinalizePanel } from './feedback-panel';
 import { EvaluationStatusBadge } from './status-badge';
 
 export function EvaluationReviewView({ evaluationId }: { evaluationId: string }) {
+  const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
   const [savingQuestionId, setSavingQuestionId] = useState<string | null>(null);
   const [questionErrors, setQuestionErrors] = useState<Record<string, string | null>>({});
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
@@ -28,6 +30,7 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const dashboardQuery = useEvaluationDashboard();
+  const queueQuery = useSubmissionQueue({ status: '' });
   const detailQuery = useEvaluationDetail(evaluationId);
   const autoEvalMutation = useAutoEvaluateMutation();
   const gradeMutation = useGradeQuestionMutation(evaluationId);
@@ -36,6 +39,7 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
 
   const mockMode = isEvaluationMockMode();
   const pendingCount = dashboardQuery.data?.pendingCount;
+  const notificationItems = (queueQuery.data ?? []).filter((item) => item.status !== 'FINALIZED');
 
   if (detailQuery.isLoading) {
     return (
@@ -43,6 +47,7 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
         breadcrumbLabel="Answer Review & Manual Grading"
         breadcrumbParentHref="/evaluations"
         pendingCount={pendingCount}
+        notificationItems={notificationItems}
       >
         <div className="h-32 animate-pulse rounded-3xl border border-border-soft bg-surface-card shadow-soft-card" />
         <div className="h-64 animate-pulse rounded-3xl border border-border-soft bg-surface-card shadow-soft-card" />
@@ -56,6 +61,7 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
         breadcrumbLabel="Answer Review & Manual Grading"
         breadcrumbParentHref="/evaluations"
         pendingCount={pendingCount}
+        notificationItems={notificationItems}
       >
         <div className="rounded-3xl border border-coral-alert/30 bg-coral-tint p-6 text-red-900 shadow-soft-card">
           <h1 className="font-display text-lg font-bold">Unable to load evaluation</h1>
@@ -64,13 +70,24 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
               ? detailQuery.error.message
               : 'The requested evaluation record could not be found.'}
           </p>
-          <Link
-            href="/evaluations"
-            className="mt-4 inline-flex items-center gap-2 rounded-full bg-surface-card px-4 py-2 text-xs font-semibold text-ink-navy shadow-soft-pill hover:border-sky-brand"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Back to Evaluation Queue</span>
-          </Link>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void detailQuery.refetch();
+              }}
+              className="rounded-full border border-border-soft bg-surface-card px-4 py-2 text-xs font-bold text-ink-navy shadow-soft-pill hover:border-sky-brand"
+            >
+              Retry
+            </button>
+            <Link
+              href="/evaluations"
+              className="inline-flex items-center gap-2 rounded-full bg-surface-card px-4 py-2 text-xs font-semibold text-ink-navy shadow-soft-pill hover:border-sky-brand"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Back to Evaluation Queue</span>
+            </Link>
+          </div>
         </div>
       </EvaluationShell>
     );
@@ -78,6 +95,7 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
 
   const evaluation = detailQuery.data;
   const isFinalized = evaluation.status === 'FINALIZED';
+  const currentActiveQuestionId = activeQuestionId ?? evaluation.questions[0]?.questionId ?? null;
   const submittedLabel = evaluation.submittedAt
     ? new Date(evaluation.submittedAt).toLocaleString(undefined, {
         dateStyle: 'medium',
@@ -85,18 +103,33 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
       })
     : '—';
 
+  const handleSelectQuestion = (questionId: string, isGraded: boolean) => {
+    setActiveQuestionId(questionId);
+    const card = document.getElementById(`question-${questionId}`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (!isGraded && !isFinalized) {
+      window.setTimeout(() => {
+        const input = document.getElementById(`marks-${questionId}`) as HTMLInputElement | null;
+        if (input) input.focus({ preventScroll: true });
+      }, 220);
+    }
+  };
+
   const handleSaveGrade = async (questionId: string, payload: ManualGradePayload) => {
     setQuestionErrors((prev) => ({ ...prev, [questionId]: null }));
     setToastMessage(null);
     setSavingQuestionId(questionId);
     try {
-      await gradeMutation.mutateAsync({ questionId, payload });
-      setToastMessage('Marks saved. Totals recomputed server-side.');
+      const updated = await gradeMutation.mutateAsync({ questionId, payload });
+      setToastMessage(
+        `Saved marks (${payload.awardedMarks}). Total score updated to ${formatMarks(updated.totalScore)} / ${formatMarks(updated.maxTotalMarks)}.`,
+      );
     } catch (error) {
-      setQuestionErrors((prev) => ({
-        ...prev,
-        [questionId]: error instanceof Error ? error.message : 'Failed to save marks.',
-      }));
+      const message = error instanceof Error ? error.message : 'Failed to save marks.';
+      setQuestionErrors((prev) => ({ ...prev, [questionId]: message }));
+      throw error;
     } finally {
       setSavingQuestionId(null);
     }
@@ -107,9 +140,11 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
     setToastMessage(null);
     try {
       await feedbackMutation.mutateAsync(payload);
-      setToastMessage('Overall plain-text feedback saved.');
+      setToastMessage('Overall plain-text feedback saved for this session.');
     } catch (error) {
-      setFeedbackError(error instanceof Error ? error.message : 'Failed to save feedback.');
+      const message = error instanceof Error ? error.message : 'Failed to save feedback.';
+      setFeedbackError(message);
+      throw error;
     }
   };
 
@@ -130,8 +165,10 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
     setAutoEvalError(null);
     setToastMessage(null);
     try {
-      await autoEvalMutation.mutateAsync(evaluation.attemptId);
-      setToastMessage('Objective auto-evaluation re-run completed.');
+      const updated = await autoEvalMutation.mutateAsync(evaluation.attemptId);
+      setToastMessage(
+        `Objective auto-evaluation re-run completed. Auto score: ${formatMarks(updated.autoScore)}. Manual/reviewed overrides preserved.`,
+      );
     } catch (error) {
       setAutoEvalError(error instanceof Error ? error.message : 'Auto-evaluation failed.');
     }
@@ -143,9 +180,10 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
       breadcrumbParentHref="/evaluations"
       statusPillText={`${evaluation.attemptId} • ${evaluation.assessmentId}`}
       pendingCount={pendingCount}
-      onNotificationClick={() => {
+      notificationItems={notificationItems}
+      onUnavailableNavClick={(label, ownerTeam) => {
         setToastMessage(
-          `${evaluation.pendingManualCount} question(s) awaiting manual marks on ${evaluation.attemptId}.`,
+          `${label} is owned by ${ownerTeam} and is not integrated into this branch yet.`,
         );
       }}
     >
@@ -190,8 +228,8 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
         >
           <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
           <span>
-            Mock Adapter Preview Mode — changes stay in memory until backend API and PostgreSQL are
-            connected.
+            Mock Adapter Preview Mode — changes persist in this browser tab session until the live
+            API and PostgreSQL are connected.
           </span>
         </div>
       )}
@@ -275,13 +313,16 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
             <div className="flex flex-wrap items-center gap-2">
               {evaluation.questions.map((q) => {
                 const graded = q.awardedMarks !== null;
+                const isActive = currentActiveQuestionId === q.questionId;
                 return (
-                  <a
+                  <button
                     key={q.questionId}
-                    href={`#question-${q.questionId}`}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-opacity hover:opacity-90 ${
+                    type="button"
+                    aria-current={isActive ? 'step' : undefined}
+                    onClick={() => handleSelectQuestion(q.questionId, graded)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all hover:opacity-90 ${
                       graded ? 'bg-mint-tint text-mint-dark' : 'bg-gold-tint text-ink-navy'
-                    }`}
+                    } ${isActive ? 'ring-2 ring-sky-brand ring-offset-1' : ''}`}
                   >
                     <span>Q{q.orderIndex}</span>
                     {graded ? (
@@ -289,7 +330,7 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
                     ) : (
                       <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                  </a>
+                  </button>
                 );
               })}
             </div>
@@ -300,6 +341,7 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
             <AnswerReviewCard
               key={question.questionId}
               question={question}
+              isActive={currentActiveQuestionId === question.questionId}
               isFinalized={isFinalized}
               isSaving={savingQuestionId === question.questionId}
               errorMessage={questionErrors[question.questionId] ?? null}

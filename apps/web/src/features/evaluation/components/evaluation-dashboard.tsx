@@ -1,14 +1,22 @@
 'use client';
 
 import { BarChart3, CheckCircle2, ClipboardCheck, Clock, Inbox, Lock } from 'lucide-react';
-import type { EvaluationDashboardSummaryDto } from '../types';
+import type { EvaluationDashboardSummaryDto, EvaluationStatus } from '../types';
 
 export function EvaluationDashboard({
   summary,
   isLoading,
+  activeStatus = '',
+  activeAssessmentId,
+  onSelectStatus,
+  onSelectAssessment,
 }: {
   summary: EvaluationDashboardSummaryDto | undefined;
   isLoading: boolean;
+  activeStatus?: EvaluationStatus | '';
+  activeAssessmentId?: string;
+  onSelectStatus?: (status: EvaluationStatus | '') => void;
+  onSelectAssessment?: (assessmentId: string | undefined) => void;
 }) {
   if (isLoading || !summary) {
     return (
@@ -26,36 +34,47 @@ export function EvaluationDashboard({
     );
   }
 
-  const cards = [
+  const cards: Array<{
+    label: string;
+    value: string;
+    icon: typeof Inbox;
+    tone: string;
+    filterStatus?: EvaluationStatus | '';
+  }> = [
     {
       label: 'Total Submissions',
       value: String(summary.totalSubmissions),
       icon: Inbox,
       tone: 'bg-sky-tint text-sky-brand-dark',
+      filterStatus: '',
     },
     {
       label: 'Pending',
       value: String(summary.pendingCount),
       icon: Clock,
       tone: 'bg-coral-tint text-coral-alert',
+      filterStatus: 'PENDING',
     },
     {
       label: 'In Progress',
       value: String(summary.inProgressCount),
       icon: ClipboardCheck,
       tone: 'bg-gold-tint text-ink-navy',
+      filterStatus: 'IN_PROGRESS',
     },
     {
       label: 'Ready to Finalize',
       value: String(summary.readyToFinalizeCount),
       icon: CheckCircle2,
       tone: 'bg-sky-tint text-sky-brand-dark',
+      filterStatus: 'READY_TO_FINALIZE',
     },
     {
       label: 'Finalized',
       value: String(summary.finalizedCount),
       icon: Lock,
       tone: 'bg-mint-tint text-mint-dark',
+      filterStatus: 'FINALIZED',
     },
     {
       label: 'Avg. Finalized Score',
@@ -77,6 +96,46 @@ export function EvaluationDashboard({
       >
         {cards.map((card) => {
           const Icon = card.icon;
+          const isInteractive = onSelectStatus && card.filterStatus !== undefined;
+          const isSelected =
+            isInteractive && activeStatus === card.filterStatus && card.filterStatus !== '';
+
+          const cardClass = `flex flex-col justify-between gap-3 rounded-3xl border bg-surface-card p-4 text-left shadow-soft-card transition-all ${
+            isSelected
+              ? 'border-sky-brand ring-2 ring-sky-tint'
+              : 'border-border-soft/70 hover:border-sky-brand/60'
+          }`;
+
+          if (isInteractive) {
+            return (
+              <button
+                key={card.label}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() =>
+                  onSelectStatus(
+                    activeStatus === card.filterStatus ? '' : (card.filterStatus ?? ''),
+                  )
+                }
+                className={cardClass}
+              >
+                <div className="flex w-full items-start justify-between gap-2">
+                  <span className="text-xs leading-snug font-medium text-ink-muted">
+                    {card.label}
+                  </span>
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.tone}`}
+                  >
+                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="font-display text-2xl font-extrabold text-ink-navy tabular-nums">
+                  {card.value}
+                </p>
+              </button>
+            );
+          }
+
           return (
             <article
               key={card.label}
@@ -134,13 +193,11 @@ export function EvaluationDashboard({
               const readyPct = (assessment.readyToFinalizeCount / total) * 100;
               const inProgressPct = (assessment.inProgressCount / total) * 100;
               const pendingPct = (assessment.pendingCount / total) * 100;
+              const isSelected = activeAssessmentId === assessment.assessmentId;
 
-              return (
-                <article
-                  key={assessment.assessmentId}
-                  className="flex flex-col gap-3 rounded-3xl border border-border-soft/70 bg-surface-card p-5 shadow-soft-card"
-                >
-                  <div className="flex items-center justify-between gap-2">
+              const content = (
+                <>
+                  <div className="flex w-full items-center justify-between gap-2">
                     <h3 className="font-display text-sm font-bold text-ink-navy">
                       {assessment.assessmentTitle}
                     </h3>
@@ -162,6 +219,35 @@ export function EvaluationDashboard({
                     {assessment.finalizedCount} Finalized • {assessment.readyToFinalizeCount} Ready
                     • {assessment.inProgressCount} In Progress • {assessment.pendingCount} Pending
                   </p>
+                </>
+              );
+
+              if (onSelectAssessment) {
+                return (
+                  <button
+                    key={assessment.assessmentId}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() =>
+                      onSelectAssessment(isSelected ? undefined : assessment.assessmentId)
+                    }
+                    className={`flex flex-col gap-3 rounded-3xl border bg-surface-card p-5 text-left shadow-soft-card transition-all ${
+                      isSelected
+                        ? 'border-sky-brand ring-2 ring-sky-tint'
+                        : 'border-border-soft/70 hover:border-sky-brand/60'
+                    }`}
+                  >
+                    {content}
+                  </button>
+                );
+              }
+
+              return (
+                <article
+                  key={assessment.assessmentId}
+                  className="flex flex-col gap-3 rounded-3xl border border-border-soft/70 bg-surface-card p-5 shadow-soft-card"
+                >
+                  {content}
                 </article>
               );
             })}

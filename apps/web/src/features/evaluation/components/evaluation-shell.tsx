@@ -15,45 +15,52 @@ import {
   User,
   X,
 } from 'lucide-react';
+import type { SubmissionQueueItemDto } from '../types';
 
 interface EvaluationShellProps {
   breadcrumbLabel: string;
   breadcrumbParentHref?: string;
   statusPillText?: string;
   pendingCount?: number;
+  notificationItems?: SubmissionQueueItemDto[];
   evaluatorName?: string;
   evaluatorMeta?: string;
-  onNotificationClick?: () => void;
+  onUnavailableNavClick?: (moduleLabel: string, ownerTeam: string) => void;
   children: ReactNode;
 }
 
 const OTHER_NAV_ITEMS = [
   {
     label: 'Dashboard',
+    ownerTeam: 'Team A',
     icon: LayoutGrid,
     iconBg: 'bg-sky-tint text-sky-brand-dark',
     position: 'before' as const,
   },
   {
     label: 'Subjects',
+    ownerTeam: 'Team D / E',
     icon: BookOpen,
     iconBg: 'bg-gold-tint text-ink-navy',
     position: 'before' as const,
   },
   {
     label: 'Question Bank',
+    ownerTeam: 'Team D',
     icon: HelpCircle,
     iconBg: 'bg-sky-tint text-sky-brand-dark',
     position: 'before' as const,
   },
   {
     label: 'Assessments',
+    ownerTeam: 'Team E',
     icon: ClipboardList,
     iconBg: 'bg-mint-tint text-mint-dark',
     position: 'before' as const,
   },
   {
     label: 'Results',
+    ownerTeam: 'Team I',
     icon: BarChart3,
     iconBg: 'bg-coral-tint text-coral-alert',
     position: 'after' as const,
@@ -65,12 +72,24 @@ export function EvaluationShell({
   breadcrumbParentHref,
   statusPillText = 'AY 2026–27 • Odd Semester',
   pendingCount,
+  notificationItems = [],
   evaluatorName = 'Dr. Arun Kumar',
   evaluatorMeta = 'FAC-CS-014 • Faculty',
-  onNotificationClick,
+  onUnavailableNavClick,
   children,
 }: EvaluationShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [navNotice, setNavNotice] = useState<string | null>(null);
+
+  const handleOtherNav = (label: string, ownerTeam: string) => {
+    setDrawerOpen(false);
+    if (onUnavailableNavClick) {
+      onUnavailableNavClick(label, ownerTeam);
+      return;
+    }
+    setNavNotice(`${label} is owned by ${ownerTeam} and is not integrated into this branch yet.`);
+  };
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
@@ -129,11 +148,11 @@ export function EvaluationShell({
             {OTHER_NAV_ITEMS.filter((item) => item.position === 'before').map((item) => {
               const Icon = item.icon;
               return (
-                <span
+                <button
                   key={item.label}
-                  aria-disabled="true"
-                  title={`${item.label} module is owned by another team and not mounted yet.`}
-                  className="flex cursor-default items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium text-ink-muted/85 select-none"
+                  type="button"
+                  onClick={() => handleOtherNav(item.label, item.ownerTeam)}
+                  className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink-navy"
                 >
                   <span
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${item.iconBg}`}
@@ -141,7 +160,7 @@ export function EvaluationShell({
                     <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
                   <span className="truncate">{item.label}</span>
-                </span>
+                </button>
               );
             })}
 
@@ -167,11 +186,11 @@ export function EvaluationShell({
             {OTHER_NAV_ITEMS.filter((item) => item.position === 'after').map((item) => {
               const Icon = item.icon;
               return (
-                <span
+                <button
                   key={item.label}
-                  aria-disabled="true"
-                  title={`${item.label} module is owned by another team and not mounted yet.`}
-                  className="flex cursor-default items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium text-ink-muted/85 select-none"
+                  type="button"
+                  onClick={() => handleOtherNav(item.label, item.ownerTeam)}
+                  className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink-navy"
                 >
                   <span
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${item.iconBg}`}
@@ -179,7 +198,7 @@ export function EvaluationShell({
                     <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
                   <span className="truncate">{item.label}</span>
-                </span>
+                </button>
               );
             })}
           </nav>
@@ -203,7 +222,7 @@ export function EvaluationShell({
 
       {/* Main Workspace Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-[64px] items-center justify-between gap-4 border-b border-border-soft bg-surface-card/90 px-4 backdrop-blur-sm sm:px-6 lg:px-7">
+        <header className="relative z-20 flex h-[64px] items-center justify-between gap-4 border-b border-border-soft bg-surface-card/90 px-4 backdrop-blur-sm sm:px-6 lg:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -217,7 +236,13 @@ export function EvaluationShell({
               aria-label="Breadcrumb"
               className="flex items-center gap-1.5 truncate text-xs font-medium text-ink-muted"
             >
-              <span>Faculty</span>
+              <button
+                type="button"
+                onClick={() => handleOtherNav('Faculty Dashboard', 'Team A')}
+                className="hover:text-ink-navy"
+              >
+                Faculty
+              </button>
               <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {breadcrumbParentHref ? (
                 <Link href={breadcrumbParentHref} className="hover:text-ink-navy">
@@ -237,20 +262,74 @@ export function EvaluationShell({
               <span className="font-mono text-[11px]">{statusPillText}</span>
             </span>
 
-            <button
-              type="button"
-              aria-label="Notifications"
-              onClick={onNotificationClick}
-              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border-soft bg-surface-subtle text-ink-navy transition-colors hover:border-sky-brand"
-            >
-              <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
-              {typeof pendingCount === 'number' && pendingCount > 0 && (
-                <span
-                  className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-coral-alert"
-                  aria-hidden="true"
-                />
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
+                onClick={() => setNotifOpen((open) => !open)}
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border-soft bg-surface-subtle text-ink-navy transition-colors hover:border-sky-brand"
+              >
+                <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
+                {typeof pendingCount === 'number' && pendingCount > 0 && (
+                  <span
+                    className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-coral-alert"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+
+              {notifOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Pending evaluation notifications"
+                  className="absolute top-12 right-0 z-30 w-80 rounded-3xl border border-border-soft bg-surface-card p-4 shadow-soft-card"
+                >
+                  <div className="flex items-center justify-between border-b border-border-soft pb-2.5">
+                    <h3 className="font-display text-sm font-bold text-ink-navy">
+                      Evaluation Queue Updates
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-xs font-semibold text-ink-muted hover:text-ink-navy"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="mt-2.5 flex max-h-64 flex-col gap-2 overflow-y-auto">
+                    {notificationItems.length === 0 ? (
+                      <p className="py-3 text-center text-xs text-ink-muted">
+                        All visible submissions are finalized.
+                      </p>
+                    ) : (
+                      notificationItems.slice(0, 5).map((item) => (
+                        <Link
+                          key={item.attemptId}
+                          href={
+                            item.evaluationId
+                              ? `/evaluations/${encodeURIComponent(item.evaluationId)}`
+                              : '/evaluations'
+                          }
+                          onClick={() => setNotifOpen(false)}
+                          className="rounded-2xl border border-border-soft bg-surface-subtle p-2.5 text-xs transition-colors hover:border-sky-brand"
+                        >
+                          <p className="font-bold text-ink-navy">{item.studentDisplayName}</p>
+                          <p className="text-ink-muted">{item.assessmentTitle}</p>
+                          <p className="mt-0.5 font-mono text-[11px] text-sky-brand-dark">
+                            {item.status === 'PENDING'
+                              ? 'Pending auto-evaluation'
+                              : item.status === 'READY_TO_FINALIZE'
+                                ? 'Ready to finalize'
+                                : `${item.pendingManualCount} question(s) awaiting grade`}
+                          </p>
+                        </Link>
+                      ))
+                    )}
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
 
             <div className="flex items-center gap-2.5 rounded-full border border-border-soft bg-surface-subtle py-1 pr-3 pl-1.5">
               <span
@@ -267,6 +346,21 @@ export function EvaluationShell({
         </header>
 
         <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-7">
+          {navNotice && !onUnavailableNavClick && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-2 rounded-2xl border border-border-soft bg-surface-card px-4 py-2.5 text-xs font-medium text-ink-navy shadow-soft-pill"
+            >
+              <span>{navNotice}</span>
+              <button
+                type="button"
+                onClick={() => setNavNotice(null)}
+                className="font-bold text-sky-brand-dark hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {children}
         </main>
       </div>

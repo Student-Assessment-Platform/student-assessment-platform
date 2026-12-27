@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Check, Lock } from 'lucide-react';
@@ -29,14 +29,17 @@ export function ManualGradingForm({
   onSave: (payload: ManualGradePayload) => Promise<void>;
 }) {
   const schema = useMemo(() => createManualGradeSchema(maxMarks), [maxMarks]);
+  const [justSaved, setJustSaved] = useState(false);
 
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isDirty, isSubmitSuccessful },
+    formState: { errors, isDirty },
   } = useForm<ManualGradeFormValues>({
     resolver: zodResolver(schema),
+    mode: 'onChange',
+    reValidateMode: 'onChange',
     defaultValues: {
       awardedMarks: awardedMarks ?? (undefined as unknown as number),
       remarks: remarks ?? '',
@@ -50,11 +53,16 @@ export function ManualGradingForm({
     });
   }, [awardedMarks, remarks, reset]);
 
+  useEffect(() => {
+    if (isDirty) setJustSaved(false);
+  }, [isDirty]);
+
   const submitHandler = handleSubmit(async (values) => {
     await onSave({
       awardedMarks: values.awardedMarks,
       remarks: values.remarks.trim().length > 0 ? values.remarks.trim() : null,
     });
+    setJustSaved(true);
   });
 
   const marksInputId = `marks-${questionId}`;
@@ -79,10 +87,15 @@ export function ManualGradingForm({
             max={maxMarks}
             placeholder="0.00"
             disabled={disabled || isSaving}
+            aria-invalid={Boolean(errors.awardedMarks)}
             {...register('awardedMarks', {
               setValueAs: (val: string) => (val === '' || val === null ? Number.NaN : Number(val)),
             })}
-            className="h-10 rounded-2xl border border-border-soft bg-surface-subtle px-3.5 text-sm font-bold text-ink-navy tabular-nums placeholder:text-ink-muted/70 focus:ring-2 focus:ring-sky-brand focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
+            className={`h-10 rounded-2xl border bg-surface-subtle px-3.5 text-sm font-bold text-ink-navy tabular-nums placeholder:text-ink-muted/70 focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-75 ${
+              errors.awardedMarks
+                ? 'border-coral-alert focus:ring-coral-tint'
+                : 'border-border-soft focus:ring-sky-brand'
+            }`}
           />
           {errors.awardedMarks && (
             <span role="alert" className="text-xs font-medium text-coral-alert">
@@ -121,7 +134,9 @@ export function ManualGradingForm({
         <span className="text-[11px] text-ink-muted">
           {disabled
             ? 'Finalized evaluation — marks and remarks are locked.'
-            : 'Totals are recomputed server-side upon saving.'}
+            : isDirty
+              ? 'Unsaved changes — click Save Marks to recompute totals.'
+              : 'Totals are recomputed upon saving.'}
         </span>
 
         {disabled ? (
@@ -141,7 +156,7 @@ export function ManualGradingForm({
           >
             {isSaving ? (
               <span>Saving...</span>
-            ) : !isDirty && isSubmitSuccessful ? (
+            ) : justSaved && !isDirty ? (
               <>
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Saved</span>
