@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, CheckCircle2, Clock, FileCheck2, Inbox, PenLine } from 'lucide-react';
+import { BarChart3, CheckCircle2, ClipboardCheck, Clock, Inbox, Lock } from 'lucide-react';
 import type { EvaluationDashboardSummaryDto } from '../types';
 
 export function EvaluationDashboard({
@@ -14,12 +14,12 @@ export function EvaluationDashboard({
     return (
       <section
         aria-label="Evaluation summary loading"
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+        className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6"
       >
         {Array.from({ length: 6 }).map((_, idx) => (
           <div
             key={idx}
-            className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white p-4"
+            className="h-[104px] animate-pulse rounded-3xl border border-border-soft/70 bg-surface-card p-4 shadow-soft-card"
           />
         ))}
       </section>
@@ -31,31 +31,31 @@ export function EvaluationDashboard({
       label: 'Total Submissions',
       value: String(summary.totalSubmissions),
       icon: Inbox,
-      tone: 'text-slate-700 bg-slate-100',
+      tone: 'bg-sky-tint text-sky-brand-dark',
     },
     {
       label: 'Pending',
       value: String(summary.pendingCount),
       icon: Clock,
-      tone: 'text-amber-700 bg-amber-50',
+      tone: 'bg-coral-tint text-coral-alert',
     },
     {
       label: 'In Progress',
       value: String(summary.inProgressCount),
-      icon: PenLine,
-      tone: 'text-sky-700 bg-sky-50',
+      icon: ClipboardCheck,
+      tone: 'bg-gold-tint text-ink-navy',
     },
     {
       label: 'Ready to Finalize',
       value: String(summary.readyToFinalizeCount),
-      icon: FileCheck2,
-      tone: 'text-indigo-700 bg-indigo-50',
+      icon: CheckCircle2,
+      tone: 'bg-sky-tint text-sky-brand-dark',
     },
     {
       label: 'Finalized',
       value: String(summary.finalizedCount),
-      icon: CheckCircle2,
-      tone: 'text-emerald-700 bg-emerald-50',
+      icon: Lock,
+      tone: 'bg-mint-tint text-mint-dark',
     },
     {
       label: 'Avg. Finalized Score',
@@ -64,85 +64,110 @@ export function EvaluationDashboard({
           ? `${summary.averageFinalizedPercentage.toFixed(1)}%`
           : '—',
       icon: BarChart3,
-      tone: 'text-slate-700 bg-slate-100',
+      tone: 'bg-mint-tint text-mint-dark',
     },
   ];
 
   return (
-    <section aria-label="Evaluation dashboard summary" className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="flex flex-col gap-6">
+      {/* 6 KPI Cards */}
+      <section
+        aria-label="Evaluation summary metrics"
+        className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6"
+      >
         {cards.map((card) => {
           const Icon = card.icon;
           return (
-            <div
+            <article
               key={card.label}
-              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+              className="flex flex-col justify-between gap-3 rounded-3xl border border-border-soft/70 bg-surface-card p-4 shadow-soft-card"
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-slate-600">{card.label}</p>
-                <span className={`inline-flex rounded-lg p-1.5 ${card.tone}`}>
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-xs leading-snug font-medium text-ink-muted">
+                  {card.label}
+                </span>
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.tone}`}
+                >
+                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                 </span>
               </div>
-              <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+              <p className="font-display text-2xl font-extrabold text-ink-navy tabular-nums">
                 {card.value}
               </p>
-            </div>
+            </article>
           );
         })}
-      </div>
+      </section>
 
+      {/* Assessment Grading Progress */}
       {summary.assessments.length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="text-sm font-semibold text-slate-900">Assessment Grading Progress</h2>
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <section aria-labelledby="progress-heading" className="flex flex-col gap-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="progress-heading" className="font-display text-lg font-bold text-ink-navy">
+              Assessment Grading Progress
+            </h2>
+            <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-ink-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-mint-dark" />
+                Finalized
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-brand-dark" />
+                Ready to Finalize
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-gold-brand" />
+                In Progress
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-border-soft" />
+                Pending
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {summary.assessments.map((assessment) => {
               const total = Math.max(assessment.totalSubmissions, 1);
-              const finalizedPct = Math.round((assessment.finalizedCount / total) * 100);
-              const readyPct = Math.round((assessment.readyToFinalizeCount / total) * 100);
-              const inProgressPct = Math.round((assessment.inProgressCount / total) * 100);
+              const finalizedPct = (assessment.finalizedCount / total) * 100;
+              const readyPct = (assessment.readyToFinalizeCount / total) * 100;
+              const inProgressPct = (assessment.inProgressCount / total) * 100;
+              const pendingPct = (assessment.pendingCount / total) * 100;
 
               return (
-                <div
+                <article
                   key={assessment.assessmentId}
-                  className="rounded-lg border border-slate-100 bg-slate-50 p-3"
+                  className="flex flex-col gap-3 rounded-3xl border border-border-soft/70 bg-surface-card p-5 shadow-soft-card"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-slate-900">
+                    <h3 className="font-display text-sm font-bold text-ink-navy">
                       {assessment.assessmentTitle}
-                    </span>
-                    <span className="text-xs text-slate-600">
-                      {assessment.finalizedCount}/{assessment.totalSubmissions} finalized
+                    </h3>
+                    <span className="shrink-0 text-xs font-bold text-ink-navy tabular-nums">
+                      {assessment.finalizedCount} / {assessment.totalSubmissions} finalized
                     </span>
                   </div>
                   <div
-                    className="mt-2 flex h-2 overflow-hidden rounded-full bg-slate-200"
+                    className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle"
                     role="img"
-                    aria-label={`${assessment.assessmentTitle}: ${finalizedPct}% finalized, ${readyPct}% ready to finalize, ${inProgressPct}% in progress`}
+                    aria-label={`${assessment.finalizedCount} finalized, ${assessment.readyToFinalizeCount} ready, ${assessment.inProgressCount} in progress, ${assessment.pendingCount} pending`}
                   >
-                    <div
-                      className="bg-emerald-500 transition-all"
-                      style={{ width: `${finalizedPct}%` }}
-                    />
-                    <div
-                      className="bg-indigo-500 transition-all"
-                      style={{ width: `${readyPct}%` }}
-                    />
-                    <div
-                      className="bg-sky-400 transition-all"
-                      style={{ width: `${inProgressPct}%` }}
-                    />
+                    <div className="h-full bg-mint-dark" style={{ width: `${finalizedPct}%` }} />
+                    <div className="h-full bg-sky-brand-dark" style={{ width: `${readyPct}%` }} />
+                    <div className="h-full bg-gold-brand" style={{ width: `${inProgressPct}%` }} />
+                    <div className="h-full bg-border-soft" style={{ width: `${pendingPct}%` }} />
                   </div>
-                  <p className="mt-1.5 text-xs text-slate-600">
-                    {assessment.pendingCount} pending · {assessment.inProgressCount} in progress ·{' '}
-                    {assessment.readyToFinalizeCount} ready · {assessment.finalizedCount} finalized
+                  <p className="text-xs text-ink-muted tabular-nums">
+                    {assessment.finalizedCount} Finalized • {assessment.readyToFinalizeCount} Ready
+                    • {assessment.inProgressCount} In Progress • {assessment.pendingCount} Pending
                   </p>
-                </div>
+                </article>
               );
             })}
           </div>
-        </div>
+        </section>
       )}
-    </section>
+    </div>
   );
 }

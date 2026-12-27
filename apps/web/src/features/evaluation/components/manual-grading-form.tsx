@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { Check, Lock, Save } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import { createManualGradeSchema, type ManualGradeFormValues } from '../schemas';
 import type { ManualGradePayload } from '../types';
 
@@ -12,6 +12,7 @@ export function ManualGradingForm({
   maxMarks,
   awardedMarks,
   remarks,
+  emphasizePrimary,
   disabled,
   isSaving,
   errorMessage,
@@ -21,6 +22,7 @@ export function ManualGradingForm({
   maxMarks: number;
   awardedMarks: number | null;
   remarks: string | null;
+  emphasizePrimary: boolean;
   disabled: boolean;
   isSaving: boolean;
   errorMessage: string | null;
@@ -36,14 +38,14 @@ export function ManualGradingForm({
   } = useForm<ManualGradeFormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      awardedMarks: awardedMarks ?? 0,
+      awardedMarks: awardedMarks ?? (undefined as unknown as number),
       remarks: remarks ?? '',
     },
   });
 
   useEffect(() => {
     reset({
-      awardedMarks: awardedMarks ?? 0,
+      awardedMarks: awardedMarks ?? (undefined as unknown as number),
       remarks: remarks ?? '',
     });
   }, [awardedMarks, remarks, reset]);
@@ -63,88 +65,92 @@ export function ManualGradingForm({
       onSubmit={(event) => {
         void submitHandler(event);
       }}
-      className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4"
+      className="flex flex-col gap-3 border-t border-border-soft pt-4"
       noValidate
     >
-      <div className="grid gap-4 md:grid-cols-[180px_1fr]">
-        <div>
-          <label htmlFor={marksInputId} className="block text-xs font-medium text-slate-700">
-            Awarded Marks (0 – {maxMarks})
-          </label>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label htmlFor={marksInputId} className="flex flex-col gap-1">
+          <span className="text-xs font-bold text-ink-muted">Awarded Marks (0 – {maxMarks})</span>
           <input
             id={marksInputId}
             type="number"
             step="0.25"
             min={0}
             max={maxMarks}
+            placeholder="0.00"
             disabled={disabled || isSaving}
-            {...register('awardedMarks', { valueAsNumber: true })}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 focus:border-slate-500 focus:ring-2 focus:ring-slate-200 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
+            {...register('awardedMarks', {
+              setValueAs: (val: string) => (val === '' || val === null ? Number.NaN : Number(val)),
+            })}
+            className="h-10 rounded-2xl border border-border-soft bg-surface-subtle px-3.5 text-sm font-bold text-ink-navy tabular-nums placeholder:text-ink-muted/70 focus:ring-2 focus:ring-sky-brand focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
           />
           {errors.awardedMarks && (
-            <p role="alert" className="mt-1 text-xs text-rose-700">
+            <span role="alert" className="text-xs font-medium text-coral-alert">
               {errors.awardedMarks.message}
-            </p>
+            </span>
           )}
-        </div>
+        </label>
 
-        <div>
-          <label htmlFor={remarksInputId} className="block text-xs font-medium text-slate-700">
+        <label htmlFor={remarksInputId} className="flex flex-col gap-1 sm:col-span-2">
+          <span className="text-xs font-bold text-ink-muted">
             Evaluator Remarks (Plain Text Only)
-          </label>
+          </span>
           <textarea
             id={remarksInputId}
             rows={2}
             disabled={disabled || isSaving}
             placeholder="Add concise grading justification or improvement notes..."
             {...register('remarks')}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:ring-2 focus:ring-slate-200 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
+            className="rounded-2xl border border-border-soft bg-surface-subtle px-3.5 py-2 text-xs text-ink-navy placeholder:text-ink-muted focus:ring-2 focus:ring-sky-brand focus:outline-none disabled:cursor-not-allowed disabled:opacity-75"
           />
           {errors.remarks && (
-            <p role="alert" className="mt-1 text-xs text-rose-700">
+            <span role="alert" className="text-xs font-medium text-coral-alert">
               {errors.remarks.message}
-            </p>
+            </span>
           )}
-        </div>
+        </label>
       </div>
 
       {errorMessage && (
-        <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+        <p role="alert" className="text-xs font-semibold text-coral-alert">
           {errorMessage}
         </p>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] text-ink-muted">
           {disabled
             ? 'Finalized evaluation — marks and remarks are locked.'
             : 'Totals are recomputed server-side upon saving.'}
-        </p>
+        </span>
 
-        <button
-          type="submit"
-          disabled={disabled || isSaving}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {disabled ? (
-            <>
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Locked</span>
-            </>
-          ) : isSaving ? (
-            <span>Saving...</span>
-          ) : !isDirty && isSubmitSuccessful ? (
-            <>
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Saved</span>
-            </>
-          ) : (
-            <>
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+        {disabled ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-surface-subtle px-3 py-1.5 text-xs font-bold text-ink-muted">
+            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Locked</span>
+          </span>
+        ) : (
+          <button
+            type="submit"
+            disabled={isSaving}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              emphasizePrimary
+                ? 'bg-gold-brand text-ink-navy hover:bg-gold-brand-hover'
+                : 'border border-border-soft bg-surface-subtle text-ink-navy hover:border-sky-brand'
+            }`}
+          >
+            {isSaving ? (
+              <span>Saving...</span>
+            ) : !isDirty && isSubmitSuccessful ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Saved</span>
+              </>
+            ) : (
               <span>Save Marks</span>
-            </>
-          )}
-        </button>
+            )}
+          </button>
+        )}
       </div>
     </form>
   );

@@ -1,10 +1,37 @@
 @import 'tailwindcss';
 
+@theme inline {
+  --color-surface-card: #ffffff;
+  --color-surface-subtle: #f3fafd;
+  --color-ink-navy: #192236;
+  --color-ink-muted: #475569;
+  --color-sky-brand: #1eb6f3;
+  --color-sky-brand-dark: #0369a1;
+  --color-sky-tint: #e3f5fd;
+  --color-gold-brand: #f7c331;
+  --color-gold-brand-hover: #ebb31a;
+  --color-gold-soft: #fceb9f;
+  --color-gold-tint: #fef7da;
+  --color-mint-dark: #047857;
+  --color-mint-tint: #e6f9f2;
+  --color-coral-alert: #dc2626;
+  --color-coral-tint: #feecec;
+  --color-border-soft: #e2eef5;
+
+  --font-display: var(--font-plus-jakarta-sans), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  --shadow-soft-card: 0 10px 30px -10px rgba(25, 34, 54, 0.06);
+  --shadow-soft-pill: 0 4px 14px -4px rgba(25, 34, 54, 0.07);
+}
+
 :root {
   color-scheme: light;
 }
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background: linear-gradient(135deg, #e2f4fc 0%, #eef9fe 52%, #dcf1fb 100%);
+  background-attachment: fixed;
+  color: #192236;
 }

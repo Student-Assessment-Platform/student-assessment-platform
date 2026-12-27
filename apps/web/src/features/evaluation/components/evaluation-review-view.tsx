@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, Clock, Lock, PlayCircle, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Check, Clock, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
 import { isEvaluationMockMode } from '../api/evaluation-client';
 import {
   useAutoEvaluateMutation,
+  useEvaluationDashboard,
   useEvaluationDetail,
   useFinalizeEvaluationMutation,
   useGradeQuestionMutation,
@@ -14,6 +15,7 @@ import {
 import { formatMarks } from '../schemas';
 import type { ManualGradePayload, OverallFeedbackPayload } from '../types';
 import { AnswerReviewCard } from './answer-review-card';
+import { EvaluationShell } from './evaluation-shell';
 import { FeedbackAndFinalizePanel } from './feedback-panel';
 import { EvaluationStatusBadge } from './status-badge';
 
@@ -23,7 +25,9 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [finalizeError, setFinalizeError] = useState<string | null>(null);
   const [autoEvalError, setAutoEvalError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const dashboardQuery = useEvaluationDashboard();
   const detailQuery = useEvaluationDetail(evaluationId);
   const autoEvalMutation = useAutoEvaluateMutation();
   const gradeMutation = useGradeQuestionMutation(evaluationId);
@@ -31,20 +35,30 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
   const finalizeMutation = useFinalizeEvaluationMutation(evaluationId);
 
   const mockMode = isEvaluationMockMode();
+  const pendingCount = dashboardQuery.data?.pendingCount;
 
   if (detailQuery.isLoading) {
     return (
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="h-48 animate-pulse rounded-xl border border-slate-200 bg-white" />
-      </main>
+      <EvaluationShell
+        breadcrumbLabel="Answer Review & Manual Grading"
+        breadcrumbParentHref="/evaluations"
+        pendingCount={pendingCount}
+      >
+        <div className="h-32 animate-pulse rounded-3xl border border-border-soft bg-surface-card shadow-soft-card" />
+        <div className="h-64 animate-pulse rounded-3xl border border-border-soft bg-surface-card shadow-soft-card" />
+      </EvaluationShell>
     );
   }
 
   if (detailQuery.error || !detailQuery.data) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-rose-900">
-          <h1 className="text-lg font-semibold">Unable to Load Evaluation</h1>
+      <EvaluationShell
+        breadcrumbLabel="Answer Review & Manual Grading"
+        breadcrumbParentHref="/evaluations"
+        pendingCount={pendingCount}
+      >
+        <div className="rounded-3xl border border-coral-alert/30 bg-coral-tint p-6 text-red-900 shadow-soft-card">
+          <h1 className="font-display text-lg font-bold">Unable to load evaluation</h1>
           <p className="mt-1 text-sm">
             {detailQuery.error instanceof Error
               ? detailQuery.error.message
@@ -52,24 +66,32 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
           </p>
           <Link
             href="/evaluations"
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-surface-card px-4 py-2 text-xs font-semibold text-ink-navy shadow-soft-pill hover:border-sky-brand"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>Back to Evaluation Queue</span>
           </Link>
         </div>
-      </main>
+      </EvaluationShell>
     );
   }
 
   const evaluation = detailQuery.data;
   const isFinalized = evaluation.status === 'FINALIZED';
+  const submittedLabel = evaluation.submittedAt
+    ? new Date(evaluation.submittedAt).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })
+    : '—';
 
   const handleSaveGrade = async (questionId: string, payload: ManualGradePayload) => {
     setQuestionErrors((prev) => ({ ...prev, [questionId]: null }));
+    setToastMessage(null);
     setSavingQuestionId(questionId);
     try {
       await gradeMutation.mutateAsync({ questionId, payload });
+      setToastMessage('Marks saved. Totals recomputed server-side.');
     } catch (error) {
       setQuestionErrors((prev) => ({
         ...prev,
@@ -82,8 +104,10 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
 
   const handleSaveFeedback = async (payload: OverallFeedbackPayload) => {
     setFeedbackError(null);
+    setToastMessage(null);
     try {
       await feedbackMutation.mutateAsync(payload);
+      setToastMessage('Overall plain-text feedback saved.');
     } catch (error) {
       setFeedbackError(error instanceof Error ? error.message : 'Failed to save feedback.');
     }
@@ -91,8 +115,12 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
 
   const handleFinalize = async (overallFeedback: string | null) => {
     setFinalizeError(null);
+    setToastMessage(null);
     try {
       await finalizeMutation.mutateAsync(overallFeedback);
+      setToastMessage(
+        'Evaluation finalized and locked. Authoritative score ready for Results & Analytics.',
+      );
     } catch (error) {
       setFinalizeError(error instanceof Error ? error.message : 'Finalization failed.');
     }
@@ -100,19 +128,32 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
 
   const handleAutoEvaluate = async () => {
     setAutoEvalError(null);
+    setToastMessage(null);
     try {
       await autoEvalMutation.mutateAsync(evaluation.attemptId);
+      setToastMessage('Objective auto-evaluation re-run completed.');
     } catch (error) {
       setAutoEvalError(error instanceof Error ? error.message : 'Auto-evaluation failed.');
     }
   };
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <EvaluationShell
+      breadcrumbLabel="Answer Review & Manual Grading"
+      breadcrumbParentHref="/evaluations"
+      statusPillText={`${evaluation.attemptId} • ${evaluation.assessmentId}`}
+      pendingCount={pendingCount}
+      onNotificationClick={() => {
+        setToastMessage(
+          `${evaluation.pendingManualCount} question(s) awaiting manual marks on ${evaluation.attemptId}.`,
+        );
+      }}
+    >
+      {/* 1. Top Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/evaluations"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+          className="inline-flex items-center gap-2 rounded-full border border-border-soft bg-surface-card px-4 py-2 text-xs font-semibold text-ink-navy shadow-soft-pill transition-colors hover:border-sky-brand"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Back to Evaluation Queue</span>
@@ -125,9 +166,14 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
             onClick={() => {
               void handleAutoEvaluate();
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full border border-border-soft bg-surface-card px-4 py-2 text-xs font-semibold text-ink-navy shadow-soft-pill transition-colors hover:border-sky-brand disabled:opacity-50"
           >
-            <PlayCircle className="h-4 w-4" aria-hidden="true" />
+            <RefreshCw
+              className={`h-4 w-4 text-sky-brand-dark ${
+                autoEvalMutation.isPending ? 'animate-spin' : ''
+              }`}
+              aria-hidden="true"
+            />
             <span>
               {autoEvalMutation.isPending
                 ? 'Running Auto-Evaluation...'
@@ -140,7 +186,7 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
       {mockMode && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+          className="flex items-center gap-2 rounded-2xl border border-gold-soft bg-gold-tint px-4 py-2.5 text-xs text-ink-navy"
         >
           <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
           <span>
@@ -150,79 +196,106 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
         </div>
       )}
 
+      {toastMessage && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-2xl bg-mint-tint p-3.5 text-xs font-semibold text-mint-dark"
+        >
+          <span>{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            className="font-bold hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {autoEvalError && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800"
+          className="rounded-2xl border border-coral-alert/30 bg-coral-tint px-4 py-2.5 text-xs font-semibold text-red-800"
         >
           {autoEvalError}
         </div>
       )}
 
-      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">
-                {evaluation.studentDisplayName}
-              </h1>
-              <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-700">
-                {evaluation.studentIdentifier}
+      {/* 2. Submission Header Card */}
+      <section
+        aria-label="Submission details"
+        className="flex flex-wrap items-center justify-between gap-5 rounded-3xl border border-border-soft/70 bg-surface-card p-5 shadow-soft-card sm:p-6"
+      >
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-xl font-extrabold text-ink-navy sm:text-2xl">
+              {evaluation.studentDisplayName}
+            </h1>
+            <span className="rounded-full border border-border-soft bg-surface-subtle px-2.5 py-0.5 font-mono text-xs font-semibold text-ink-navy">
+              {evaluation.studentIdentifier}
+            </span>
+            <EvaluationStatusBadge status={evaluation.status} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+            <span className="font-semibold text-ink-navy">{evaluation.assessmentTitle}</span>
+            <span className="font-mono">Attempt: {evaluation.attemptId}</span>
+            <span className="tabular-nums">Submitted: {submittedLabel}</span>
+          </div>
+          {isFinalized && (
+            <p className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-mint-tint px-3 py-1 text-xs font-semibold text-mint-dark">
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                This evaluation is finalized and locked. Marks and feedback are read-only.
               </span>
-              <EvaluationStatusBadge status={evaluation.status} />
-            </div>
-            <p className="mt-1 text-sm text-slate-600">
-              {evaluation.assessmentTitle} · Attempt{' '}
-              <span className="font-mono text-xs text-slate-700">{evaluation.attemptId}</span>
             </p>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-right">
-            <p className="text-[11px] font-medium text-slate-500 uppercase">Current Total</p>
-            <p className="text-xl font-bold text-slate-900">
-              {formatMarks(evaluation.totalScore)} / {formatMarks(evaluation.maxTotalMarks)}
-            </p>
-          </div>
+          )}
         </div>
 
-        {isFinalized && (
-          <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
-            <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>This evaluation is finalized and locked. Marks and feedback are read-only.</span>
-          </div>
-        )}
-      </header>
+        <div className="flex shrink-0 flex-col items-end rounded-2xl border border-border-soft bg-surface-subtle px-5 py-3">
+          <span className="text-[11px] font-bold tracking-wider text-ink-muted uppercase">
+            Current Total
+          </span>
+          <p className="font-display text-2xl font-extrabold text-ink-navy tabular-nums sm:text-3xl">
+            {formatMarks(evaluation.totalScore)} / {formatMarks(evaluation.maxTotalMarks)}
+          </p>
+        </div>
+      </section>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <div className="space-y-4">
+      {/* Two-Column Workspace */}
+      <div className="flex flex-col items-start gap-6 xl:flex-row">
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
+          {/* 3. Question Navigator */}
           <nav
             aria-label="Question navigator"
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+            className="flex flex-wrap items-center gap-3 rounded-3xl border border-border-soft/70 bg-surface-card px-5 py-3.5 shadow-soft-card"
           >
-            <span className="mr-1 text-xs font-semibold text-slate-600 uppercase">Questions:</span>
-            {evaluation.questions.map((q) => {
-              const graded = q.awardedMarks !== null;
-              return (
-                <a
-                  key={q.questionId}
-                  href={`#question-${q.questionId}`}
-                  className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    graded
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                  }`}
-                >
-                  {graded ? (
-                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                  ) : (
-                    <Clock className="h-3 w-3" aria-hidden="true" />
-                  )}
-                  <span>Q{q.orderIndex}</span>
-                </a>
-              );
-            })}
+            <span className="text-xs font-bold tracking-wider text-ink-muted uppercase">
+              Questions:
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {evaluation.questions.map((q) => {
+                const graded = q.awardedMarks !== null;
+                return (
+                  <a
+                    key={q.questionId}
+                    href={`#question-${q.questionId}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-opacity hover:opacity-90 ${
+                      graded ? 'bg-mint-tint text-mint-dark' : 'bg-gold-tint text-ink-navy'
+                    }`}
+                  >
+                    <span>Q{q.orderIndex}</span>
+                    {graded ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </a>
+                );
+              })}
+            </div>
           </nav>
 
+          {/* 4. Question Review Cards */}
           {evaluation.questions.map((question) => (
             <AnswerReviewCard
               key={question.questionId}
@@ -235,18 +308,17 @@ export function EvaluationReviewView({ evaluationId }: { evaluationId: string })
           ))}
         </div>
 
-        <div className="lg:sticky lg:top-6 lg:self-start">
-          <FeedbackAndFinalizePanel
-            evaluation={evaluation}
-            isSavingFeedback={feedbackMutation.isPending}
-            isFinalizing={finalizeMutation.isPending}
-            feedbackError={feedbackError}
-            finalizeError={finalizeError}
-            onSaveFeedback={handleSaveFeedback}
-            onFinalize={handleFinalize}
-          />
-        </div>
+        {/* 5. Sticky Right Sidebar */}
+        <FeedbackAndFinalizePanel
+          evaluation={evaluation}
+          isSavingFeedback={feedbackMutation.isPending}
+          isFinalizing={finalizeMutation.isPending}
+          feedbackError={feedbackError}
+          finalizeError={finalizeError}
+          onSaveFeedback={handleSaveFeedback}
+          onFinalize={handleFinalize}
+        />
       </div>
-    </main>
+    </EvaluationShell>
   );
 }

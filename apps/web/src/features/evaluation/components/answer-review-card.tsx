@@ -1,10 +1,12 @@
 'use client';
 
-import { AlertCircle, CheckCircle2, KeyRound, XCircle } from 'lucide-react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 import { formatMarks, formatQuestionTypeLabel } from '../schemas';
 import type { ManualGradePayload, QuestionReviewItem } from '../types';
 import { ManualGradingForm } from './manual-grading-form';
 import { GradingSourceBadge } from './status-badge';
+
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 export function AnswerReviewCard({
   question,
@@ -30,100 +32,103 @@ export function AnswerReviewCard({
   return (
     <article
       id={`question-${question.questionId}`}
-      className="scroll-mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      className="flex scroll-mt-6 flex-col gap-4 rounded-3xl border border-border-soft/70 bg-surface-card p-6 shadow-soft-card"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">
-              Q{question.orderIndex}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-display text-sm font-bold text-ink-navy">
+            Question {question.orderIndex}
+          </span>
+          <span className="rounded-full bg-sky-tint px-2.5 py-0.5 text-xs font-bold text-sky-brand-dark">
+            {formatQuestionTypeLabel(question.questionType)}
+          </span>
+          <GradingSourceBadge source={question.source} />
+          {needsGrading && (
+            <span className="rounded-full bg-gold-tint px-2.5 py-0.5 text-xs font-bold text-ink-navy">
+              Awaiting Grade
             </span>
-            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-700">
-              {formatQuestionTypeLabel(question.questionType)}
-            </span>
-            <GradingSourceBadge source={question.source} />
-            {needsGrading && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                <AlertCircle className="h-3 w-3" aria-hidden="true" />
-                <span>Awaiting Grade</span>
-              </span>
-            )}
-          </div>
-          {/* Plain-text rendering only — never dangerouslySetInnerHTML */}
-          <h3 className="text-sm font-semibold text-slate-900">{question.prompt}</h3>
+          )}
         </div>
-
-        <div className="text-right">
-          <p className="text-xs font-medium text-slate-500 uppercase">Marks</p>
-          <p className="text-lg font-semibold text-slate-900">
-            {formatMarks(question.awardedMarks)} / {formatMarks(question.maxMarks)}
-          </p>
-        </div>
+        <span className="text-sm font-extrabold text-ink-navy tabular-nums">
+          Marks: {formatMarks(question.awardedMarks)} / {formatMarks(question.maxMarks)}
+        </span>
       </div>
 
+      {/* Plain-text rendering only — never dangerouslySetInnerHTML */}
+      <p className="text-sm leading-relaxed font-semibold text-ink-navy">{question.prompt}</p>
+
       {isObjective ? (
-        <div className="mt-4 space-y-2">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
-            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Student selection vs. faculty answer key</span>
-          </p>
-          <ul className="space-y-1.5">
-            {question.options.map((opt) => {
+        <div className="flex flex-col gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {question.options.map((opt, idx) => {
               const selected = selectedSet.has(opt.id);
+              const prefix =
+                question.questionType === 'SINGLE_CHOICE'
+                  ? `${OPTION_LETTERS[idx] ?? idx + 1}. `
+                  : '';
+
               const tone = opt.isCorrect
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                ? 'border-mint-dark/40 bg-mint-tint font-bold text-mint-dark'
                 : selected
-                  ? 'border-rose-200 bg-rose-50 text-rose-950'
-                  : 'border-slate-200 bg-white text-slate-700';
+                  ? 'border-coral-alert/40 bg-coral-tint font-bold text-red-700'
+                  : 'border-border-soft bg-surface-subtle font-medium text-ink-muted';
 
               return (
-                <li
+                <div
                   key={opt.id}
-                  className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${tone}`}
+                  className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-xs ${tone}`}
                 >
-                  <span>{opt.text}</span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs font-medium">
-                    {selected && (
-                      <span className="rounded bg-white/80 px-2 py-0.5 text-slate-800 ring-1 ring-slate-200">
-                        Student Selected
-                      </span>
-                    )}
-                    {opt.isCorrect ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                        Correct Key
-                      </span>
+                  <span>
+                    {prefix}
+                    {opt.text}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px]">
+                    {opt.isCorrect && selected ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Student &amp; Key</span>
+                      </>
+                    ) : opt.isCorrect ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Correct Key</span>
+                      </>
                     ) : selected ? (
-                      <span className="inline-flex items-center gap-1 text-rose-700">
-                        <XCircle className="h-4 w-4" aria-hidden="true" />
-                        Incorrect
-                      </span>
+                      <>
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Selected</span>
+                      </>
+                    ) : question.questionType === 'MULTI_SELECT' ? (
+                      <span>Not Selected</span>
                     ) : null}
                   </span>
-                </li>
+                </div>
               );
             })}
-          </ul>
+          </div>
+
           {question.studentSelectedOptionIds.length === 0 && (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <p className="rounded-2xl border border-gold-soft bg-gold-tint px-3.5 py-2 text-xs text-ink-navy">
               Student left this question unanswered (auto-scored as 0).
             </p>
           )}
         </div>
       ) : (
-        <div className="mt-4 grid gap-3 lg:grid-cols-2">
-          <div className="rounded-lg border border-slate-200 bg-white p-3">
-            <p className="text-xs font-semibold text-slate-600 uppercase">Student Response</p>
-            <p className="mt-1.5 text-sm whitespace-pre-wrap text-slate-900">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="flex flex-col gap-2 rounded-2xl border border-border-soft bg-surface-subtle p-4">
+            <span className="text-[11px] font-bold tracking-wider text-ink-muted uppercase">
+              Student Response
+            </span>
+            <p className="text-xs leading-relaxed whitespace-pre-wrap text-ink-navy sm:text-sm">
               {question.studentTextAnswer?.trim() || 'No response submitted.'}
             </p>
           </div>
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900 uppercase">
-              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reference Answer Key (Faculty Only)</span>
-            </p>
-            <p className="mt-1.5 text-sm whitespace-pre-wrap text-emerald-950">
+
+          <div className="flex flex-col gap-2 rounded-2xl border border-sky-brand/30 bg-sky-tint/50 p-4">
+            <span className="text-[11px] font-bold tracking-wider text-sky-brand-dark uppercase">
+              Reference Answer Key (Faculty Only)
+            </span>
+            <p className="text-xs leading-relaxed whitespace-pre-wrap text-ink-navy sm:text-sm">
               {question.referenceAnswer?.trim() || 'No reference key provided.'}
             </p>
           </div>
@@ -135,6 +140,7 @@ export function AnswerReviewCard({
         maxMarks={question.maxMarks}
         awardedMarks={question.awardedMarks}
         remarks={question.remarks}
+        emphasizePrimary={needsGrading || !isObjective}
         disabled={isFinalized}
         isSaving={isSaving}
         errorMessage={errorMessage}

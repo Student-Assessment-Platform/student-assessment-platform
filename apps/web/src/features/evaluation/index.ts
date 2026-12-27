@@ -1,3 +1,4 @@
+export { EvaluationShell } from './components/evaluation-shell';
 export { EvaluationWorkspace } from './components/evaluation-workspace';
 export { EvaluationReviewView } from './components/evaluation-review-view';
 export { EvaluationQueryProvider } from './components/evaluation-query-provider';

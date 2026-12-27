@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, PlayCircle, Search } from 'lucide-react';
+import { AlertCircle, ChevronDown, Play, Search, SearchX } from 'lucide-react';
 import { formatMarks } from '../schemas';
 import {
   EVALUATION_STATUSES,
@@ -33,124 +33,228 @@ export function SubmissionQueue({
   filters,
   isLoading,
   errorMessage,
+  toastMessage,
   autoEvaluatingAttemptId,
   onFiltersChange,
   onAutoEvaluate,
+  onRetry,
+  onDismissToast,
 }: {
   items: SubmissionQueueItemDto[] | undefined;
   assessments: EvaluationDashboardSummaryDto['assessments'];
   filters: SubmissionQueueFilters;
   isLoading: boolean;
   errorMessage: string | null;
+  toastMessage?: string | null;
   autoEvaluatingAttemptId: string | null;
   onFiltersChange: (next: SubmissionQueueFilters) => void;
   onAutoEvaluate: (attemptId: string) => void;
+  onRetry?: () => void;
+  onDismissToast?: () => void;
 }) {
   return (
     <section
-      aria-label="Submission evaluation queue"
-      className="rounded-xl border border-slate-200 bg-white shadow-sm"
+      aria-labelledby="queue-heading"
+      className="flex flex-col overflow-hidden rounded-3xl border border-border-soft/70 bg-surface-card shadow-soft-card"
     >
-      <div className="flex flex-col gap-3 border-b border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">Submission Queue</h2>
-          <p className="text-xs text-slate-600">
-            Review submitted attempts, run objective auto-evaluation, and complete manual grading.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={filters.search ?? ''}
-              onChange={(event) => onFiltersChange({ ...filters, search: event.target.value })}
-              placeholder="Search student, ID, or attempt..."
-              className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-3 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:ring-2 focus:ring-slate-200 focus:outline-none sm:w-64"
-            />
+      {/* Header + Controls */}
+      <div className="flex flex-col gap-4 border-b border-border-soft p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 id="queue-heading" className="font-display text-lg font-bold text-ink-navy">
+              Submission Queue
+            </h2>
+            <p className="text-xs text-ink-muted sm:text-sm">
+              Review student submissions and manage evaluation progress.
+            </p>
           </div>
 
-          <select
-            aria-label="Filter by assessment"
-            value={filters.assessmentId ?? ''}
-            onChange={(event) =>
-              onFiltersChange({ ...filters, assessmentId: event.target.value || undefined })
-            }
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:ring-2 focus:ring-slate-200 focus:outline-none"
-          >
-            <option value="">All Assessments</option>
-            {assessments.map((a) => (
-              <option key={a.assessmentId} value={a.assessmentId}>
-                {a.assessmentTitle}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-[270px]">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-ink-muted"
+              />
+              <input
+                type="search"
+                value={filters.search ?? ''}
+                onChange={(event) => onFiltersChange({ ...filters, search: event.target.value })}
+                placeholder="Search student, ID, or attempt..."
+                className="h-10 w-full rounded-full border border-border-soft bg-surface-subtle pr-4 pl-10 text-xs text-ink-navy placeholder:text-ink-muted focus:ring-2 focus:ring-sky-brand focus:outline-none sm:text-sm"
+              />
+            </div>
+
+            <div className="relative">
+              <select
+                aria-label="Filter by assessment"
+                value={filters.assessmentId ?? ''}
+                onChange={(event) =>
+                  onFiltersChange({ ...filters, assessmentId: event.target.value || undefined })
+                }
+                className="h-10 appearance-none rounded-full border border-border-soft bg-surface-subtle pr-9 pl-4 text-xs font-medium text-ink-navy focus:ring-2 focus:ring-sky-brand focus:outline-none sm:text-sm"
+              >
+                <option value="">All Assessments</option>
+                {assessments.map((a) => (
+                  <option key={a.assessmentId} value={a.assessmentId}>
+                    {a.assessmentTitle}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-ink-muted"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="inline-flex w-fit flex-wrap gap-0.5 rounded-full border border-border-soft bg-surface-subtle p-1"
+          role="tablist"
+          aria-label="Submission status filter"
+        >
+          {STATUS_TABS.map((tab) => {
+            const active = (filters.status ?? '') === tab.value;
+            return (
+              <button
+                key={tab.label}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onFiltersChange({ ...filters, status: tab.value })}
+                className={`rounded-full px-4 py-1.5 text-xs transition-colors ${
+                  active
+                    ? 'bg-sky-brand-dark font-bold text-white'
+                    : 'font-semibold text-ink-muted hover:text-ink-navy'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-100 bg-slate-50 px-4 py-2">
-        {STATUS_TABS.map((tab) => {
-          const active = (filters.status ?? '') === tab.value;
-          return (
-            <button
-              key={tab.label}
-              type="button"
-              onClick={() => onFiltersChange({ ...filters, status: tab.value })}
-              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                active
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-700 hover:bg-slate-200 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {errorMessage && (
+      {/* Dismissible Action Toast */}
+      {toastMessage && (
         <div
-          role="alert"
-          className="m-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"
+          role="status"
+          className="mx-6 mt-4 flex items-center justify-between gap-2 rounded-2xl bg-mint-tint p-3 text-xs font-semibold text-mint-dark"
         >
-          {errorMessage}
+          <span>{toastMessage}</span>
+          {onDismissToast && (
+            <button
+              type="button"
+              onClick={onDismissToast}
+              className="font-bold text-mint-dark hover:underline"
+            >
+              Dismiss
+            </button>
+          )}
         </div>
       )}
 
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-medium text-slate-600 uppercase">
-            <tr>
-              <th className="px-4 py-3">Student</th>
-              <th className="px-4 py-3">Assessment</th>
-              <th className="px-4 py-3">Submitted</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Score</th>
-              <th className="px-4 py-3">Pending</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 bg-white">
-            {isLoading && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">
-                  Loading submission queue...
-                </td>
+      {/* Loading State */}
+      {isLoading && (
+        <div className="flex flex-col gap-3 p-6 sm:p-8" aria-live="polite">
+          <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle" />
+          <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle" />
+          <div className="h-12 animate-pulse rounded-2xl bg-surface-subtle" />
+        </div>
+      )}
+
+      {/* Error State */}
+      {!isLoading && errorMessage && (
+        <div
+          role="alert"
+          className="flex flex-col items-center justify-center gap-2.5 p-10 text-center"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-coral-tint text-red-700">
+            <AlertCircle className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h3 className="font-display text-base font-bold text-ink-navy">
+            Unable to load submission queue
+          </h3>
+          <p className="max-w-sm text-xs text-ink-muted">{errorMessage}</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-1 rounded-full border border-border-soft bg-surface-subtle px-4 py-2 text-xs font-bold text-ink-navy hover:border-sky-brand"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!isLoading && !errorMessage && items && items.length === 0 && (
+        <div className="flex flex-col items-center justify-center gap-2.5 p-10 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-sky-tint text-sky-brand-dark">
+            <SearchX className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h3 className="font-display text-base font-bold text-ink-navy">
+            No matching submissions
+          </h3>
+          <p className="max-w-sm text-xs text-ink-muted">
+            Try clearing your search query or switching to a different status tab.
+          </p>
+        </div>
+      )}
+
+      {/* Data Table */}
+      {!isLoading && !errorMessage && items && items.length > 0 && (
+        <div className="w-full overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-border-soft bg-surface-subtle/80">
+                <th
+                  scope="col"
+                  className="px-5 py-3.5 text-[11px] font-bold tracking-wider text-ink-muted uppercase"
+                >
+                  Student
+                </th>
+                <th
+                  scope="col"
+                  className="px-5 py-3.5 text-[11px] font-bold tracking-wider text-ink-muted uppercase"
+                >
+                  Assessment
+                </th>
+                <th
+                  scope="col"
+                  className="px-5 py-3.5 text-[11px] font-bold tracking-wider text-ink-muted uppercase"
+                >
+                  Submitted
+                </th>
+                <th
+                  scope="col"
+                  className="px-5 py-3.5 text-[11px] font-bold tracking-wider text-ink-muted uppercase"
+                >
+                  Status
+                </th>
+                <th
+                  scope="col"
+                  className="px-5 py-3.5 text-[11px] font-bold tracking-wider text-ink-muted uppercase"
+                >
+                  Score
+                </th>
+                <th
+                  scope="col"
+                  className="px-5 py-3.5 text-[11px] font-bold tracking-wider text-ink-muted uppercase"
+                >
+                  Pending
+                </th>
+                <th
+                  scope="col"
+                  className="px-5 py-3.5 text-right text-[11px] font-bold tracking-wider text-ink-muted uppercase"
+                >
+                  Actions
+                </th>
               </tr>
-            )}
-            {!isLoading && items && items.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">
-                  No submissions match the selected filters.
-                </td>
-              </tr>
-            )}
-            {!isLoading &&
-              items?.map((item) => {
+            </thead>
+            <tbody className="divide-y divide-border-soft">
+              {items.map((item) => {
                 const isRunningAuto = autoEvaluatingAttemptId === item.attemptId;
                 const formattedDate = item.submittedAt
                   ? new Date(item.submittedAt).toLocaleString(undefined, {
@@ -160,57 +264,66 @@ export function SubmissionQueue({
                   : '—';
 
                 return (
-                  <tr key={item.attemptId} className="hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{item.studentDisplayName}</p>
-                      <p className="text-xs text-slate-500">{item.studentIdentifier}</p>
+                  <tr key={item.attemptId} className="transition-colors hover:bg-surface-subtle/60">
+                    <td className="px-5 py-3.5">
+                      <p className="text-sm font-bold text-ink-navy">{item.studentDisplayName}</p>
+                      <p className="font-mono text-xs text-ink-muted">{item.studentIdentifier}</p>
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="text-slate-900">{item.assessmentTitle}</p>
-                      <p className="font-mono text-[11px] text-slate-500">{item.attemptId}</p>
+                    <td className="px-5 py-3.5">
+                      <p className="text-sm font-semibold text-ink-navy">{item.assessmentTitle}</p>
+                      <p className="font-mono text-xs text-ink-muted">{item.attemptId}</p>
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{formattedDate}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5 text-xs whitespace-nowrap text-ink-muted tabular-nums">
+                      {formattedDate}
+                    </td>
+                    <td className="px-5 py-3.5 whitespace-nowrap">
                       <EvaluationStatusBadge status={item.status} />
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-900">
+                    <td className="px-5 py-3.5 text-sm font-bold whitespace-nowrap text-ink-navy tabular-nums">
                       {formatMarks(item.totalScore)} / {formatMarks(item.maxTotalMarks)}
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
+                    <td className="px-5 py-3.5 text-xs font-semibold whitespace-nowrap text-ink-muted tabular-nums">
                       {item.pendingManualCount} / {item.totalQuestions}
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-2">
-                        {item.status !== 'FINALIZED' && (
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      {item.status === 'FINALIZED' && item.evaluationId ? (
+                        <Link
+                          href={`/evaluations/${encodeURIComponent(item.evaluationId)}`}
+                          className="inline-flex items-center justify-center rounded-full bg-sky-brand-dark px-4 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-95"
+                        >
+                          View
+                        </Link>
+                      ) : (
+                        <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
                             disabled={isRunningAuto}
                             onClick={() => onAutoEvaluate(item.attemptId)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-full border border-border-soft bg-surface-card px-3 py-1.5 text-xs font-semibold text-ink-navy transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Play className="h-3.5 w-3.5 text-sky-brand-dark" aria-hidden="true" />
                             <span>{isRunningAuto ? 'Grading...' : 'Auto-Eval'}</span>
                           </button>
-                        )}
-                        {item.evaluationId ? (
-                          <Link
-                            href={`/evaluations/${encodeURIComponent(item.evaluationId)}`}
-                            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-                          >
-                            <span>{item.status === 'FINALIZED' ? 'View' : 'Review'}</span>
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-                        ) : (
-                          <span className="text-xs text-slate-400">Run Auto-Eval first</span>
-                        )}
-                      </div>
+                          {item.evaluationId ? (
+                            <Link
+                              href={`/evaluations/${encodeURIComponent(item.evaluationId)}`}
+                              className="inline-flex items-center justify-center rounded-full bg-gold-brand px-4 py-1.5 text-xs font-bold text-ink-navy transition-colors hover:bg-gold-brand-hover"
+                            >
+                              Review
+                            </Link>
+                          ) : (
+                            <span className="text-xs text-ink-muted">Run Auto-Eval first</span>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
               })}
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
